@@ -13,8 +13,8 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 | M4 Renter / wallet / ads / payout | done | M4 commit | renter_db, read models, wallet ledger, GSP auction, payouts, encrypted KYC, 18 tests |
 | M5 Messaging & Notification | done | M5 commit | RabbitMQ consumer, Redis idempotency, retry queue + DLQ, JWKS service auth, escaped templates, 35 tests |
 | M6 API Gateway | done | M6 commit | Spring Cloud Gateway 5: routes, edge JWT, Redis rate limits, CORS/headers, 5 tests |
-| M7 Docker / CI / observability | next | — | |
-| M8 Tests & benchmark | not started | — | |
+| M7 Docker / CI / observability | done | M7 commit | images, compose (db user per service, pre-declared topology), Prometheus/Grafana/OTel/Jaeger, CI, runbooks, 18-check smoke test |
+| M8 Tests & benchmark | next | — | |
 | M9 Docs | not started | — | |
 | M10 Final review | not started | — | |
 
@@ -89,6 +89,43 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
   verified stay + duplicate-text penalty, `auth.user.registered` consumer idempotency, poison message → DLQ,
   VNPay/MoMo HMAC against vectors computed independently in Python, prod guard, pricing rules, dev profile boot + seed.
 * Not tested: real VNPay/MoMo endpoints (no merchant credentials).
+
+## M7 — what was done
+
+* Dockerfiles: Java services and gateway package the verified jar (layered extraction, `eclipse-temurin:21-jre-alpine`,
+  non-root); Notification is a two-stage Node 22 image with production dependencies only, running as `node`.
+* `docker-compose.yml` rewritten: MySQL 8.4 with `infra/mysql/init` creating `auth_db`/`booking_db`/`renter_db` and a
+  user per service with rights on its own schema only; Redis with password; RabbitMQ plus a one-shot `rabbitmq-init`
+  that imports `infra/rabbitmq/definitions.json` (all consumer queues, DLQs, bindings, notification retry queue) before
+  any service starts; auth, booking, renter, notification, gateway with readiness healthchecks; only the gateway port
+  is published. Secrets only from `.env` (`.env.example` placeholders, `scripts/generate-dev-env.sh`).
+* Observability profile: Prometheus (services, gateway management port, RabbitMQ aggregate and per-queue), six alert
+  rules each linked to a runbook, Grafana with provisioned data sources and an overview dashboard, OTel collector →
+  Jaeger. OTLP metric push disabled in all Java services (metrics are scraped); trace export behind
+  `TRACING_EXPORT_ENABLED`.
+* `.github/workflows/ci.yml`: `mvn -B verify`, Notification `npm test` + `npm audit --omit=dev --audit-level=high`,
+  then image build + full-stack smoke test. **Not yet run on GitHub** (no workflow run from this environment); the same
+  steps were run locally.
+* Runbooks in `docs/runbooks/` (local stack, service down, outbox backlog, DLQ inspect/replay/purge, inventory
+  mismatch, demo vs real deployment). ADR-0009.
+* Bugs found by running the stack: Notification's RabbitMQ consumer was off by default (`RABBITMQ_ENABLED` defaulted
+  to false), so notification requests piled up in the queue; the default is now true (tests disable it explicitly).
+  Stale `target/classes` resources (an old `application.properties` in Booking) leaked into the jar; always
+  `mvn clean package` before building images.
+* Verification (local, Docker in the cloud container):
+  * `mvn -B verify` → Auth 23, Booking 31, Renter 18, Gateway 5 tests, 0 failures. `npm test` → 35 tests, 0 failures.
+  * `docker compose config` valid; fresh `docker compose down -v && up -d --wait` → all containers healthy.
+  * `scripts/smoke-test.sh` → 18/18 checks through the gateway: JWKS, 401 without token, login, search, booking hold,
+    mock VNPay confirm once + duplicate no-op, booking event reaching Renter's owner notification, campaign + wallet,
+    public auction, click charged once with exactly one ledger row, no dead letters, notification queue drained
+    (Notification logged dry-run e-mails for BOOKING_CONFIRMATION and PAYMENT_SUCCESS). Re-runnable.
+  * Prometheus: all 5 targets up, 6 rules healthy, per-queue depth present; 15 rapid failed logins → 10× 401 then 5× 429
+    at the gateway, visible in `spring_cloud_gateway_requests_seconds_count`. Jaeger shows traces spanning
+    gateway → booking/renter. Grafana has both data sources and the dashboard.
+  * DLQ replay procedure exercised: a poison message shovelled from `renter.booking-events.dlq` back to the queue was
+    retried and dead-lettered again; the shovel removed itself.
+* Known gaps: Notification exposes no Prometheus metrics; alerts are not routed (no Alertmanager); a non-JSON message
+  is retried 5 times by the Java listeners before dead-lettering (harmless, could be made fatal immediately).
 
 ## M6 — what was done
 
@@ -202,7 +239,6 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 
 ## Next step
 
-M7: Dockerfiles (multi-stage, non-root), docker-compose with mysql (one schema + user per service), redis, rabbitmq
-(definitions pre-declaring every consumer queue), the five services and gateway (only 8000 published), healthchecks,
-Prometheus + Grafana + OTel collector, GitHub Actions CI (Maven verify with Testcontainers, npm test, image build),
-runbooks.
+M8: cross-service E2E (Java outbox → RabbitMQ → Node consumer in one test run), concurrency scenarios A–E reviewed
+against the task list, failure injection (RabbitMQ/Redis/Notification down during booking and payment), JaCoCo
+coverage report, k6 scripts (search, booking contention) with honest results in BENCHMARK.md.

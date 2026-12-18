@@ -37,7 +37,9 @@ docs/adr/                Architecture Decision Records
 mvn -B verify                       # all Java modules; integration tests use Testcontainers (needs Docker)
 mvn -B -pl Booking_Service -am test # one module
 (cd Notification_Service && npm ci && npm test)
-docker compose up --build           # full stack, see README
+./scripts/generate-dev-env.sh       # once: .env with random local secrets
+mvn -B -DskipTests package && docker compose up -d --build --wait   # full stack, only :8000 published
+./scripts/smoke-test.sh             # 18 end-to-end checks through the gateway (docs/runbooks/local-stack.md)
 ```
 
 In the Claude cloud container Docker is available but the daemon must be started manually: `dockerd > /tmp/dockerd.log 2>&1 &`.

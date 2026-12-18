@@ -130,6 +130,13 @@ management:
   tracing:
     sampling:
       probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
+    export:
+      otlp:
+        enabled: ${TRACING_EXPORT_ENABLED:true}
+  otlp:
+    metrics:
+      export:
+        enabled: false  # metrics are scraped by Prometheus from /actuator/prometheus, not pushed
   opentelemetry:
     tracing:
       export:

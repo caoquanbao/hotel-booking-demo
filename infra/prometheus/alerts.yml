@@ -1,0 +1,47 @@
+# Alert rules are evaluated by Prometheus; routing (Alertmanager, paging) is environment specific and not included.
+groups:
+  - name: hotel-booking
+    rules:
+      - alert: ServiceDown
+        expr: up == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.service }} is not answering scrapes"
+          runbook: docs/runbooks/service-down.md
+      - alert: OutboxBacklogGrowing
+        expr: max by (service) (outbox_backlog) > 100
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} has more than 100 unpublished outbox events"
+          runbook: docs/runbooks/outbox-backlog.md
+      - alert: OutboxPublishFailures
+        expr: sum by (service) (rate(outbox_publish_failures_total[5m])) > 0
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} cannot publish outbox events to RabbitMQ"
+          runbook: docs/runbooks/outbox-backlog.md
+      - alert: DeadLetterQueueNotEmpty
+        expr: max by (queue) (rabbitmq_detailed_queue_messages{queue=~".*\\.dlq"}) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Dead-letter queue {{ $labels.queue }} has messages"
+          runbook: docs/runbooks/dead-letter-queues.md
+      - alert: InventoryReleaseMismatch
+        expr: sum(increase(booking_inventory_release_mismatch_total[15m])) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "A booking release did not match the expected number of inventory rows"
+          runbook: docs/runbooks/inventory-mismatch.md
+      - alert: HighServerErrorRate
+        expr: |
+          sum by (service) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+            / clamp_min(sum by (service) (rate(http_server_requests_seconds_count[5m])), 1e-9) > 0.05
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} returns more than 5% server errors"
+          runbook: docs/runbooks/service-down.md

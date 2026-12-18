@@ -60,7 +60,7 @@ module.exports = Object.freeze({
   telegramApiBaseUrl: process.env.TELEGRAM_API_BASE_URL || "https://api.telegram.org",
   providerTimeoutMs: parseNumber(process.env.PROVIDER_TIMEOUT_MS, 5000),
   // RabbitMQ: notification.requested events from the services' outboxes
-  rabbitmqEnabled: parseBoolean(process.env.RABBITMQ_ENABLED, false),
+  rabbitmqEnabled: parseBoolean(process.env.RABBITMQ_ENABLED, true),
   rabbitmqUrl: process.env.RABBITMQ_URL || "amqp://guest:guest@localhost:5672",
   rabbitmqExchange: process.env.RABBITMQ_EXCHANGE || "hotel.events",
   rabbitmqDeadLetterExchange: process.env.RABBITMQ_DLX || "hotel.events.dlx",

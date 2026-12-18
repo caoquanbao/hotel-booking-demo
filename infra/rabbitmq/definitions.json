@@ -1,0 +1,197 @@
+{
+  "vhosts": [
+    {
+      "name": "/"
+    }
+  ],
+  "exchanges": [
+    {
+      "name": "hotel.events",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "hotel.events.dlx",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "booking.auth-events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "hotel.events.dlx",
+        "x-dead-letter-routing-key": "booking.auth-events.dlq"
+      }
+    },
+    {
+      "name": "booking.auth-events.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "renter.catalog-events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "hotel.events.dlx",
+        "x-dead-letter-routing-key": "renter.catalog-events.dlq"
+      }
+    },
+    {
+      "name": "renter.catalog-events.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "renter.booking-events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "hotel.events.dlx",
+        "x-dead-letter-routing-key": "renter.booking-events.dlq"
+      }
+    },
+    {
+      "name": "renter.booking-events.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "notification.requests",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "hotel.events.dlx",
+        "x-dead-letter-routing-key": "notification.requests.dlq"
+      }
+    },
+    {
+      "name": "notification.requests.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "notification.requests.retry",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "notification.requests"
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "source": "hotel.events.dlx",
+      "vhost": "/",
+      "destination": "booking.auth-events.dlq",
+      "destination_type": "queue",
+      "routing_key": "booking.auth-events.dlq",
+      "arguments": {}
+    },
+    {
+      "source": "hotel.events",
+      "vhost": "/",
+      "destination": "booking.auth-events",
+      "destination_type": "queue",
+      "routing_key": "auth.user.registered",
+      "arguments": {}
+    },
+    {
+      "source": "hotel.events.dlx",
+      "vhost": "/",
+      "destination": "renter.catalog-events.dlq",
+      "destination_type": "queue",
+      "routing_key": "renter.catalog-events.dlq",
+      "arguments": {}
+    },
+    {
+      "source": "hotel.events",
+      "vhost": "/",
+      "destination": "renter.catalog-events",
+      "destination_type": "queue",
+      "routing_key": "catalog.hotel.upserted",
+      "arguments": {}
+    },
+    {
+      "source": "hotel.events",
+      "vhost": "/",
+      "destination": "renter.catalog-events",
+      "destination_type": "queue",
+      "routing_key": "catalog.hotel.rating_updated",
+      "arguments": {}
+    },
+    {
+      "source": "hotel.events.dlx",
+      "vhost": "/",
+      "destination": "renter.booking-events.dlq",
+      "destination_type": "queue",
+      "routing_key": "renter.booking-events.dlq",
+      "arguments": {}
+    },
+    {
+      "source": "hotel.events",
+      "vhost": "/",
+      "destination": "renter.booking-events",
+      "destination_type": "queue",
+      "routing_key": "booking.confirmed",
+      "arguments": {}
+    },
+    {
+      "source": "hotel.events",
+      "vhost": "/",
+      "destination": "renter.booking-events",
+      "destination_type": "queue",
+      "routing_key": "booking.cancelled",
+      "arguments": {}
+    },
+    {
+      "source": "hotel.events",
+      "vhost": "/",
+      "destination": "renter.booking-events",
+      "destination_type": "queue",
+      "routing_key": "booking.completed",
+      "arguments": {}
+    },
+    {
+      "source": "hotel.events.dlx",
+      "vhost": "/",
+      "destination": "notification.requests.dlq",
+      "destination_type": "queue",
+      "routing_key": "notification.requests.dlq",
+      "arguments": {}
+    },
+    {
+      "source": "hotel.events",
+      "vhost": "/",
+      "destination": "notification.requests",
+      "destination_type": "queue",
+      "routing_key": "notification.requested",
+      "arguments": {}
+    }
+  ]
+}
