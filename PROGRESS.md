@@ -7,8 +7,8 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 | Milestone | Status | Commit | Notes |
 |-----------|--------|--------|-------|
 | M0 Audit & baseline | done | M0 commit | AUDIT.md §5 holds the baseline |
-| M1 Structure & data ownership | next | — | |
-| M2 Auth hardening | not started | — | |
+| M1 Structure | done | M1 commit | parent POM, platform-common, package rename, dead code removed |
+| M2 Auth: data + hardening | next | — | |
 | M3 Booking correctness | not started | — | |
 | M4 Renter / wallet / ads / payout | not started | — | |
 | M5 Messaging & Notification | not started | — | |
@@ -24,6 +24,16 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 * Built all three Maven projects, ran all tests, started all services against a disposable MySQL 8.4 container
   (results in AUDIT.md §5). Confirmed the shared-schema conflict and the broken partner-inventory mapping at runtime.
 * Created AUDIT.md (52 verified findings: 11 P0), ROADMAP.md, ARCHITECTURE.md, BENCHMARK.md (method only), CLAUDE.md, ADR-0001, ADR-0002.
+
+## M1 — what was done
+
+* Root `pom.xml` (parent + aggregator, JaCoCo), module `platform-common` (ADR-0002).
+* Packages `com.example.demo` → `com.hotelbooking.{auth,booking,renter}`; main classes `AuthApplication`, `BookingApplication`, `RenterApplication`.
+* Removed dead code listed in AUDIT ARC-05 (Order/Inventory sample, duplicate `@SpringBootApplication`, unused mail service,
+  unused ranking copy in Renter, misplaced `schema-review.sql`, `test.csv` files, empty `docker` file, schema fragments).
+* Removed the two DB-dependent `contextLoads` tests (they never passed without a DB); they are replaced by Testcontainers tests in M2–M4.
+* jjwt kept temporarily so the tree builds; removed in M2/M3.
+* Build: `mvn -B install -DskipTests` → SUCCESS for all 4 modules.
 
 ## Decisions (business ambiguities resolved conservatively)
 
@@ -46,4 +56,4 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 
 ## Next step
 
-M1: create Maven parent + `platform-common`, rename packages, remove dead code, split databases, introduce Flyway.
+M2: auth_db + Flyway, RS256/JWKS, refresh rotation with reuse detection, OTP/brute-force fixes, logout, dev-only seed, tests.

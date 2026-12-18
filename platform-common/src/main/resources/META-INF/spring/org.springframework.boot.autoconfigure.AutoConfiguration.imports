@@ -1,0 +1,2 @@
+com.hotelbooking.common.web.PlatformWebAutoConfiguration
+com.hotelbooking.common.security.PlatformSecurityAutoConfiguration
