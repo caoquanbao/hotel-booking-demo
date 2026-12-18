@@ -1,5 +1,6 @@
 package com.hotelbooking.auth.service;
 
+import com.hotelbooking.common.notification.NotificationRequests;
 import com.hotelbooking.auth.config.AuthProperties;
 import com.hotelbooking.auth.entity.AuthProvider;
 import com.hotelbooking.auth.entity.EmailVerificationToken;
@@ -86,7 +87,7 @@ public class AccountService {
         verificationTokens.save(EmailVerificationToken.builder()
                 .tokenHash(hash).user(user).createdAt(Instant.now()).expiresAt(Instant.now().plus(VERIFY_TTL)).build());
         String link = properties.getLinks().getPublicApiBaseUrl() + "/api/auth/verify-email?token=" + raw;
-        notifications.email("VERIFY_EMAIL", user.getId(), user.getEmail(),
+        notifications.email("VERIFY_EMAIL", "User", String.valueOf(user.getId()), user.getEmail(),
                 Map.of("verificationLink", link, "expiredInMinutes", VERIFY_TTL.toMinutes()),
                 "verify-email-" + hash.substring(0, 32));
     }
@@ -116,7 +117,7 @@ public class AccountService {
                     resetTokens.save(PasswordResetToken.builder()
                             .tokenHash(hash).user(user).createdAt(now).expiresAt(now.plus(RESET_TTL)).build());
                     String link = properties.getLinks().getFrontendBaseUrl() + "/reset-password?token=" + raw;
-                    notifications.email("RESET_PASSWORD", user.getId(), user.getEmail(),
+                    notifications.email("RESET_PASSWORD", "User", String.valueOf(user.getId()), user.getEmail(),
                             Map.of("resetLink", link, "expiredInMinutes", RESET_TTL.toMinutes()),
                             "reset-password-" + hash.substring(0, 32));
                     auditService.log(user.getId(), SecurityEventType.PASSWORD_RESET_REQUESTED, client, null);

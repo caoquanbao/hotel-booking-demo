@@ -36,6 +36,11 @@ public class PlatformMessagingConfiguration {
     }
 
     @Bean
+    public com.hotelbooking.common.notification.NotificationRequests notificationRequests(OutboxWriter outboxWriter) {
+        return new com.hotelbooking.common.notification.NotificationRequests(outboxWriter);
+    }
+
+    @Bean
     public ProcessedEventGuard processedEventGuard(JdbcTemplate jdbcTemplate) {
         return new ProcessedEventGuard(jdbcTemplate);
     }

@@ -9,8 +9,8 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 | M0 Audit & baseline | done | M0 commit | AUDIT.md §5 holds the baseline |
 | M1 Structure | done | M1 commit | parent POM, platform-common, package rename, dead code removed |
 | M2 Auth: data + hardening | done | M2 commit | auth_db + Flyway, RS256/JWKS, OTP/lockout, refresh rotation, outbox e-mails, 23 tests |
-| M3 Booking correctness | next | — | |
-| M4 Renter / wallet / ads / payout | not started | — | |
+| M3 Booking correctness | done | M3 commit | booking_db, inventory, payments, partner sync, search, reviews, 31 tests |
+| M4 Renter / wallet / ads / payout | next | — | |
 | M5 Messaging & Notification | not started | — | |
 | M6 API Gateway | not started | — | |
 | M7 Docker / CI / observability | not started | — | |
@@ -63,6 +63,33 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 * Not tested: Google login against real Google (needs real credentials).
 * Jackson 3 note: `FAIL_ON_NULL_FOR_PRIMITIVES` is on by default, so request DTOs must use boxed types for optional fields.
 
+## M3 — what was done
+
+* `booking_db` (Flyway V1): catalogue with partner external codes and owner ids, `room_inventory(total, reserved,
+  status, restrictions)` with CHECK, bookings with price snapshot + hold deadline + per-user idempotency key,
+  `payments`, `payment_callbacks`, reviews, atomic `hotel_rating_summary`, `reviewer_profiles` read model, outbox/inbox.
+* Identity comes from the JWT (`sub`, `email`) verified with Auth's JWKS; Booking no longer reads Auth's `users` table.
+* Reservation/release, state machine, lock order and jobs: ADR-0003. Payments: ADR-0004.
+* Partner inventory sync (`POST /api/v1/partners/inventory/sync`, same JSON as before) now lives in Booking, owner/admin
+  only, atomic per request, idempotent by `request_id`, refuses totals below reserved rooms (409 + ops alert).
+  Restrictions (stop-sell, min/max stay, closed to arrival/departure) are stored and enforced by booking and search.
+* Events in the outbox: `booking.created|confirmed|cancelled|expired|payment_failed|completed`, `payment.refund_required`,
+  `catalog.hotel.upserted`, plus `notification.requested` (customer e-mails) and ops alerts (PAYMENT_FAILED, INVENTORY_ABNORMAL).
+  Consumer: `auth.user.registered` → reviewer profiles (processed_events idempotency, DLQ for poison messages).
+* Search: one aggregate SQL statement instead of 1 + H + 3R queries; same ranking formulas; optional paging.
+* Found by the tests and fixed: loading a Payment before taking the row lock left a stale entity in the persistence
+  context, so concurrent duplicate callbacks would have flipped a SUCCEEDED payment to REFUND_PENDING.
+* Tests: `mvn -B -pl Booking_Service test` → 31 tests, 0 failures (Testcontainers MySQL/Redis/RabbitMQ, real HTTP):
+  happy path VNPay, MoMo failure release, forged/tampered/unsigned callbacks, wrong amount, unknown order, expiry + late
+  payment refund, cancel pending/confirmed/other user's, completion, invalid input (negative rooms, past dates, foreign
+  room type, wrong audience), partial availability, idempotency (replay, different body, other user), concurrency
+  scenarios A (30 clients / 5 rooms → exactly 5), B (20 duplicate callbacks → 1 confirmation), C (15 cancels → 1 release),
+  C2 cancel vs payment, D expiry vs payment, E (10 retries with one key → 1 booking), partner sync auth/idempotency/oversell,
+  stop-sell and min-stay in booking and search, search ranking/paging, 20 concurrent reviews keep the aggregate exact,
+  verified stay + duplicate-text penalty, `auth.user.registered` consumer idempotency, poison message → DLQ,
+  VNPay/MoMo HMAC against vectors computed independently in Python, prod guard, pricing rules, dev profile boot + seed.
+* Not tested: real VNPay/MoMo endpoints (no merchant credentials).
+
 ## Decisions (business ambiguities resolved conservatively)
 
 * Booking statuses: keep existing `PENDING_PAYMENT, CONFIRMED, CANCELLED, COMPLETED`; add `EXPIRED`, `PAYMENT_FAILED`.
@@ -78,6 +105,19 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 * Google sign-in links to an existing local account with the same e-mail only when Google reports `email_verified=true`.
 * Directly exposed service ports are not trusted for `X-Forwarded-For` outside private ranges; in production only the gateway is published.
 
+* A CONFIRMED booking can be cancelled only before the check-in date (the old code allowed cancelling stays already in
+  progress or finished, which released past inventory). Cancelling a paid booking marks the payment REFUND_PENDING (full refund assumed).
+* Booking limits (configurable): at most 30 nights, 10 rooms, 365 days ahead; check-in not in the past; rooms/guests >= 1.
+  No guests-per-room rule was invented.
+* `customerEmail` in the booking request is ignored; confirmations go to the account e-mail (prevents mailing arbitrary addresses).
+* Inventory is per room type and date; partner `rate_plan_id` is accepted but not modelled (Booking has no rate plans).
+* Partner `status` accepts OPEN/AVAILABLE and CLOSED/STOP_SELL. Restrictions are enforced (they were stored but unused before).
+* "Verified stay" keeps the original rule (any CONFIRMED or COMPLETED booking at the hotel).
+* Review spam text similarity now tokenises Unicode letters (the old regex dropped Vietnamese characters).
+* Reviewer counters are now maintained: total_bookings on confirmation, verified_stays on completion, cancelled
+  bookings on cancelling a confirmed booking (cancel rate = cancelled / total).
+* Search results are paged (default 50, max 100) after ranking.
+
 ## Open questions for the owner
 
 * Should `dailyBudget` reset every day (true "daily" budget) or is it a one-off prepaid budget?
@@ -89,5 +129,5 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 
 ## Next step
 
-M3 Booking: booking_db + Flyway (catalogue, room_inventory with CHECK, payments, payment_callbacks, outbox), JWKS resource
-server, atomic all-nights reservation, payment state machine with signed callbacks, expiry/completion schedulers, tests.
+M4 Renter: renter_db + Flyway, JWKS security with ownership checks, hotel read model from `catalog.hotel.upserted`,
+owner notifications from `booking.confirmed`, wallet ledger, server-side auction/click pricing, payout from `booking.completed`.

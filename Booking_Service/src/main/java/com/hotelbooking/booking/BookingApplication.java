@@ -1,16 +1,18 @@
 package com.hotelbooking.booking;
 
-import com.hotelbooking.booking.config.PaymentProperties;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import com.hotelbooking.common.messaging.EnablePlatformMessaging;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication
-@EnableConfigurationProperties(PaymentProperties.class)
+@ConfigurationPropertiesScan
+@EnableScheduling
+@EnablePlatformMessaging
 public class BookingApplication {
 
-	public static void main(String[] args) {
-		SpringApplication.run(BookingApplication.class, args);
-	}
-
+    public static void main(String[] args) {
+        SpringApplication.run(BookingApplication.class, args);
+    }
 }

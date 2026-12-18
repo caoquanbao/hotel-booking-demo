@@ -5,57 +5,18 @@ import java.util.Map;
 
 public interface PaymentGateway {
 
-    String gatewayName();
+    PaymentProvider provider();
 
-    PaymentCreateResult createPayment(PaymentCreateCommand command);
+    /** Returns the URL the customer is sent to. May call the provider (MoMo), so never call it inside a DB transaction. */
+    String createPayUrl(Payment payment, String clientIp, String orderInfo);
 
-    PaymentVerificationResult verifyCallback(Map<String, String> payload);
+    /** Parses and verifies a provider notification (IPN). Never throws for bad input: returns signatureValid=false. */
+    Callback parse(Map<String, String> params);
 
-    PaymentQueryResult queryTransaction(String paymentOrderId);
+    /** Builds a correctly signed notification; used only by the dev/test simulator. */
+    Map<String, String> simulateCallback(Payment payment, boolean success);
 
-    record PaymentCreateCommand(
-            String paymentOrderId,
-            Long bookingId,
-            BigDecimal amount,
-            String callbackUrl,
-            String returnUrl
-    ) {}
-
-    record PaymentCreateResult(
-            String gatewayName,
-            String paymentOrderId,
-            String transactionRef,
-            String payUrl,
-            String deepLink,
-            String qrCodeUrl,
-            PaymentStatus status,
-            String message
-    ) {}
-
-    record PaymentVerificationResult(
-            String gatewayName,
-            String paymentOrderId,
-            String transactionRef,
-            PaymentStatus status,
-            String message
-    ) {
-        public boolean isSuccess() {
-            return status == PaymentStatus.SUCCESS;
-        }
-    }
-
-    record PaymentQueryResult(
-            String gatewayName,
-            String paymentOrderId,
-            String transactionRef,
-            PaymentStatus status,
-            String message
-    ) {}
-
-    enum PaymentStatus {
-        PENDING,
-        SUCCESS,
-        FAILED,
-        CANCELLED
+    record Callback(PaymentProvider provider, String orderId, boolean signatureValid, boolean success, BigDecimal amount,
+                    String providerTxnId, String resultCode, Map<String, String> sanitizedPayload) {
     }
 }

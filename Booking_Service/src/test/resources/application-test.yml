@@ -1,0 +1,10 @@
+platform:
+  outbox:
+    enabled: false
+booking:
+  jobs:
+    enabled: false
+logging:
+  structured:
+    format:
+      console: ""

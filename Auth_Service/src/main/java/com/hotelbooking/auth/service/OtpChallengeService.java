@@ -1,5 +1,6 @@
 package com.hotelbooking.auth.service;
 
+import com.hotelbooking.common.notification.NotificationRequests;
 import com.hotelbooking.auth.config.AuthProperties;
 import com.hotelbooking.auth.entity.AuthStatus;
 import com.hotelbooking.auth.entity.LoginOtp;
@@ -130,7 +131,7 @@ public class OtpChallengeService {
     }
 
     private void send(User user, String code, LoginOtp otp) {
-        notifications.email("LOGIN_OTP", user.getId(), user.getEmail(),
+        notifications.email("LOGIN_OTP", "User", String.valueOf(user.getId()), user.getEmail(),
                 Map.of("otp", code, "expiredInMinutes", properties.getOtp().getTtl().toMinutes()),
                 "login-otp-" + otp.getChallengeHash().substring(0, 16) + "-" + otp.getSendCount());
     }
