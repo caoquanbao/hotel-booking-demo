@@ -1,0 +1,44 @@
+# ROADMAP
+
+Source: the master task "HOTEL BOOKING SYSTEM: PRODUCTION-GRADE REFACTOR" (phases 0–11, 25 acceptance criteria).
+This file lists the milestones in execution order, what each must deliver, and how it is verified.
+Progress and evidence live in `PROGRESS.md`; findings in `AUDIT.md`; decisions in `docs/adr/`.
+
+## Execution order and why it differs from the phase numbers
+
+Phase 3 (data ownership + Flyway + module structure) is executed **before** Phase 1/2. Every security and
+correctness fix touches the schema, the packages and the shared code; doing the structural move first avoids
+writing every fix twice and lets the fixes be tested against the final schema with Testcontainers.
+No requirement is dropped by the reordering.
+
+| Milestone | Master phases | Deliverables | Verified by |
+|-----------|---------------|--------------|-------------|
+| **M0** Audit & baseline | 0 | AUDIT.md, ROADMAP.md, PROGRESS.md, CLAUDE.md, ARCHITECTURE.md, BENCHMARK.md, ADR index, baseline build/test record | Baseline section of AUDIT.md |
+| **M1** Structure & data ownership | 3.1, 3.2, 3.4, part of 8.2 | Maven parent + `platform-common`; packages `com.hotelbooking.*`; dead code removed; database-per-service (`auth_db`, `booking_db`, `renter_db`) with dedicated DB users; Flyway V1 per service, demo seed separated (`db/seed`, dev profile only); no cross-service table access; Testcontainers base test | `mvn verify` green incl. Flyway-on-empty-DB tests; grep shows no foreign table entity |
+| **M2** Auth hardening | 1.2, 1.3, 1.4, 1.5 | RS256 + JWKS; claims iss/aud/sub/roles/jti/tv; refresh rotation with reuse detection & row lock; logout of own session only; OTP sent only after password check, delivered through outbox, Redis-backed rate limit & failure counters that survive rollback; dev seed only in `dev`; no token/OTP logging; registration endpoint; password policy; client-credentials service tokens | Security regression tests per SEC-ID |
+| **M3** Booking correctness | 1.1, 1.6, 2.x, 4.1, 4.2 | Resource-server auth; validated DTOs; state machine; atomic multi-night reservation; payment table + signed callbacks + idempotency; mock payment only in dev/test (startup guard); expiry & completion schedulers; transactional outbox; no HTTP in transactions | Integration + concurrency tests (scenarios A, B, C) |
+| **M4** Renter, wallet, ads, payout | 1.2, 1.6, 5.x, 3.1 | Spring Security + ownership; wallet DB ledger as source of truth; server-side auction pricing (GSP in currency units) with impression tokens; click dedup & budget-safe deduction; payout from event read model with batch lock and lifecycle; partner inventory sync via events; KYC data masked in logs | Tests for scenarios D, E + financial invariants |
+| **M5** Messaging & Notification | 4.3, 4.5, 1.2 | Topic exchange, per-consumer queues, retry with backoff, DLQ, processed-event tables, event envelope v1; Notification: service-token auth, AMQP consumer with manual ack, Redis idempotency, dependency upgrades, tests | Integration tests with RabbitMQ container; jest |
+| **M6** API Gateway | 7, 3.3 | Spring Cloud Gateway: routing, JWT check, Redis rate limit, correlation id, CORS, size limits, timeouts, internal paths blocked; OpenAPI per service | Gateway integration tests + compose smoke |
+| **M7** Docker, CI, observability | 9.x | Dockerfiles (multi-stage, non-root), compose with health checks & profiles, Prometheus, Grafana dashboards, OTel collector + Jaeger, structured logs, GitHub Actions | `docker compose up --build` smoke; CI config lint |
+| **M8** Test depth & benchmark | 6.x, 8.x | Search optimisation (batch queries, pagination, indexes), dataset generator, k6 scripts, E2E script, failure-injection tests, JaCoCo/jest coverage | BENCHMARK.md with measured numbers |
+| **M9** Docs & portfolio | 10.x | README, Mermaid diagrams, ADRs, INTERVIEW_GUIDE, demo script | Diagrams cross-checked with code |
+| **M10** Independent review | 11.x | Full regression, FINAL_REPORT.md | FINAL_REPORT.md |
+
+## Acceptance criteria (from the master task, §12)
+
+Each criterion is tracked in `PROGRESS.md` with status Implemented / Tested / Verified / Partial / Blocked / Not implemented.
+
+1. No verified, unhandled P0. 2. No negative room quantity. 3. No overselling under concurrency.
+4. No partial reservation. 5. Expired booking releases inventory exactly once. 6. Payment callback authenticated
+and idempotent. 7. Notification failure never loses a paid booking. 8. Wallet never negative. 9. No double deduction.
+10. Ledger reconcilable. 11. No duplicate payout. 12. Clear DB ownership. 13. No cross-service DB access.
+14. Flyway works. 15. Gateway works. 16. RabbitMQ retry + DLQ work. 17. Outbox + consumer idempotency tested.
+18. AuthN/AuthZ on every service. 19. Compose starts the system (verified environment). 20. Valid CI.
+21. Metrics and traces observable. 22. README/diagrams match code. 23. Real test & benchmark results.
+24. No business feature lost. 25. Production-readiness limits stated.
+
+## Out of scope (by instruction)
+
+Kubernetes, Kafka, Spark, HDFS, Elasticsearch; real payment-gateway integration without credentials/contract;
+real money transfer; building a frontend (none exists in the repo).
