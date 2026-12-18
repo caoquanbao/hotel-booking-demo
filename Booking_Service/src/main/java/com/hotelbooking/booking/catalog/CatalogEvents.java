@@ -13,6 +13,7 @@ import java.util.Map;
 public class CatalogEvents {
 
     public static final String HOTEL_UPSERTED = "catalog.hotel.upserted";
+    public static final String RATING_UPDATED = "catalog.hotel.rating_updated";
 
     private final OutboxWriter outbox;
 
@@ -24,5 +25,14 @@ public class CatalogEvents {
         payload.put("name", hotel.getName());
         payload.put("location", hotel.getLocation());
         outbox.append("Hotel", String.valueOf(hotel.getId()), HOTEL_UPSERTED, 1, payload);
+    }
+
+    /** Renter uses the weighted rating as the quality factor of the ad auction. */
+    public void ratingUpdated(long hotelId, double rating, int reviewCount) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("hotelId", hotelId);
+        payload.put("rating", rating);
+        payload.put("reviewCount", reviewCount);
+        outbox.append("Hotel", String.valueOf(hotelId), RATING_UPDATED, 1, payload);
     }
 }

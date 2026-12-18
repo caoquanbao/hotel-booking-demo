@@ -1,0 +1,135 @@
+spring:
+  application:
+    name: renter-service
+  config:
+    import: optional:file:../.env[.properties],optional:file:.env[.properties]
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${RENTER_DB_NAME:renter_db}?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+    username: ${RENTER_DB_USERNAME}
+    password: ${RENTER_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${RENTER_DB_POOL_SIZE:20}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    listener:
+      simple:
+        acknowledge-mode: auto
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 5
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 30s
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: ${RENTER_PORT:8082}
+  shutdown: graceful
+  forward-headers-strategy: native
+  error:
+    include-message: never
+    include-stacktrace: never
+
+platform:
+  security:
+    jwt:
+      jwk-set-uri: ${AUTH_JWKS_URI:http://localhost:8080/.well-known/jwks.json}
+      issuer: ${JWT_ISSUER:hotel-booking-auth}
+      audiences: hotel-booking-api
+  outbox:
+    enabled: true
+
+renter:
+  zone: Asia/Ho_Chi_Minh
+  payout:
+    delay-days: ${PAYOUT_DELAY_DAYS:7}
+    transfer-mode: ${PAYOUT_TRANSFER_MODE:MANUAL}
+  kyc:
+    encryption-key: ${KYC_ENCRYPTION_KEY:}
+    bank-verification-mode: ${KYC_BANK_VERIFICATION_MODE:MANUAL}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  observations:
+    key-values:
+      application: renter-service
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:logstash}
+
+springdoc:
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:true}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+renter:
+  payout:
+    transfer-mode: SIMULATED
+  kyc:
+    # dev-only key, never use outside local development
+    encryption-key: ${KYC_ENCRYPTION_KEY:ZGV2LW9ubHkta3ljLWtleS1ub3QtZm9yLXByb2QhISE=}
+    bank-verification-mode: MOCK
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: test
+management:
+  tracing:
+    sampling:
+      probability: 0.0
+renter:
+  payout:
+    transfer-mode: SIMULATED
+  kyc:
+    encryption-key: dGVzdC1vbmx5LWt5Yy1rZXktMDEyMzQ1Njc4OWFiY2Q=
+    bank-verification-mode: MOCK
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

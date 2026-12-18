@@ -10,8 +10,8 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 | M1 Structure | done | M1 commit | parent POM, platform-common, package rename, dead code removed |
 | M2 Auth: data + hardening | done | M2 commit | auth_db + Flyway, RS256/JWKS, OTP/lockout, refresh rotation, outbox e-mails, 23 tests |
 | M3 Booking correctness | done | M3 commit | booking_db, inventory, payments, partner sync, search, reviews, 31 tests |
-| M4 Renter / wallet / ads / payout | next | — | |
-| M5 Messaging & Notification | not started | — | |
+| M4 Renter / wallet / ads / payout | done | M4 commit | renter_db, read models, wallet ledger, GSP auction, payouts, encrypted KYC, 18 tests |
+| M5 Messaging & Notification | next | — | |
 | M6 API Gateway | not started | — | |
 | M7 Docker / CI / observability | not started | — | |
 | M8 Tests & benchmark | not started | — | |
@@ -90,6 +90,34 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
   VNPay/MoMo HMAC against vectors computed independently in Python, prod guard, pricing rules, dev profile boot + seed.
 * Not tested: real VNPay/MoMo endpoints (no merchant credentials).
 
+## M4 — what was done
+
+* `renter_db` (Flyway V1). Renter no longer touches another service's tables: `hotels` (owner, location, rating) is
+  built from `catalog.hotel.upserted` and the new `catalog.hotel.rating_updated` (emitted by Booking on every review);
+  `booking_records` from `booking.confirmed|cancelled|completed` (forward-only status, so reordering is harmless).
+* Owner notifications are created by the `booking.confirmed` consumer; the synchronous
+  `/internal/renter/booking-notification` endpoint and Booking's HTTP client are gone. Owners list them per hotel and
+  can mark them read.
+* Security: JWKS resource server; auction and click public; campaigns, wallet, bid suggestions, notifications and
+  payouts need OWNER/ADMIN plus a hotel-ownership check; statistics and payout operations are ADMIN-only; `/renter/verify`
+  takes the user from the token.
+* Wallet/auction/click: ADR-0005. Payout and KYC: ADR-0006. Redis, JPA and Lombok were dropped from Renter (plain JDBC,
+  conditional SQL); the old inventory-sync code was deleted (it lives in Booking since M3).
+* Tests: `mvn -B -pl Renter_Service test` → 18 tests, 0 failures (Testcontainers MySQL + RabbitMQ, real HTTP):
+  ownership/role/anonymous checks on campaigns, floor/window validation, FUND ledger row; auction order from bid and
+  server-side rating with a contradicting client trust score, money GSP prices within [floor, bid], last slot pays the
+  floor, city/paused/expired filters, one ad per hotel, budget-capped bidding; 20 concurrent replays of one impression
+  → exactly one charge; 30 concurrent clicks on a 10 500 VND wallet → exactly 10 charges, balance 500, ledger sum equals
+  spend, never negative; expired/unknown tokens; city-scoped statistics with measured CTR and the original suggestion
+  formula; catalog and booking events through the real broker incl. redelivery and poison message → DLQ; out-of-order
+  rating/booking events; payout with the booking's commission snapshot, 7-day rule, refunded bookings excluded,
+  4 concurrent batch runs → each booking in one line, rerun idempotent; manual transfer transitions and unique bank
+  reference; KYC encrypted at rest, token user, rejected documents, bank outage → 503 + operator decision, logs only
+  show `****9012`; GSP inverse-price unit test, validators, AES-GCM tamper detection, prod guard.
+* Booking: `CatalogInventoryReviewTest` re-run after adding the rating event (8/8 pass); it asserts one
+  `catalog.hotel.rating_updated` per review with the final rating. No other Booking code changed.
+* Not tested: real bank-account lookup (no provider integrated; MANUAL in production by design).
+
 ## Decisions (business ambiguities resolved conservatively)
 
 * Booking statuses: keep existing `PENDING_PAYMENT, CONFIRMED, CANCELLED, COMPLETED`; add `EXPIRED`, `PAYMENT_FAILED`.
@@ -99,6 +127,18 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 * Payment that succeeds after the booking expired/was cancelled is recorded and flagged `REFUND_PENDING`; the booking is not revived.
 * Campaign `dailyBudget` is treated as the campaign's funded budget (current behaviour: never reset). Daily reset is not invented; listed as open question.
 * Commission: Booking's pricing rule (rate × base price before discounts, `pricing.commission-rate`) is kept as the single source; payout uses the snapshot stored on the booking.
+
+* Ads quality comes from the hotel's weighted rating (Booking review aggregate); hotels without reviews get a neutral
+  3.0 instead of the old minimum (0.1), otherwise a new hotel could almost never win. The client trust score is ignored.
+* Minimum bid and minimum campaign budget equal the 1 000 VND floor (the old code allowed 0 and priced above the bid).
+* A campaign whose balance is below its bid competes with its balance (it can never be charged more than it holds).
+* Clicks are pay-per-click at the auction price; a click on an impression whose campaign ran out of money after the
+  auction is logged but not charged. Impression tokens expire after 30 minutes.
+* Payout eligibility keeps the original rule (COMPLETED, check-out ≥ 7 days ago). Cancelled-after-payment bookings are
+  never paid out. Production payouts are recorded manually by an operator (no bank integration); dev/test simulate.
+* KYC: the tax code is stored in clear (public registry); CCCD and bank account are encrypted. Without a bank provider
+  the bank step is decided by an ADMIN in production. Resubmitting verification is still allowed (original behaviour).
+* `/ads/campaigns/active` now returns only the caller's campaigns (ADMIN: all) instead of every advertiser's bids.
 
 * Login lockout keeps both old behaviours: after 5 wrong passwords the account is locked for 15 min AND the next correct
   password requires an OTP (`OTP_REQUIRED`).
@@ -129,5 +169,5 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 
 ## Next step
 
-M4 Renter: renter_db + Flyway, JWKS security with ownership checks, hotel read model from `catalog.hotel.upserted`,
-owner notifications from `booking.confirmed`, wallet ledger, server-side auction/click pricing, payout from `booking.completed`.
+M5 Notification: consume `notification.requested` from RabbitMQ (idempotency key in Redis, DLQ), LOGIN_OTP template,
+HTML escaping in templates, npm audit fixes, protect the HTTP endpoint with service tokens (JWKS).

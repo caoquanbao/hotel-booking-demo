@@ -2,6 +2,7 @@ package com.hotelbooking.booking.review;
 
 import com.hotelbooking.booking.booking.BookingRepository;
 import com.hotelbooking.booking.booking.BookingStatus;
+import com.hotelbooking.booking.catalog.CatalogEvents;
 import com.hotelbooking.booking.catalog.HotelRepository;
 import com.hotelbooking.common.web.ApiException;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,7 @@ public class ReviewService {
     private final TrustScoreService trustScoreService;
     private final FraudDetectionService fraudDetectionService;
     private final RatingAggregator ratingAggregator;
+    private final CatalogEvents catalogEvents;
 
     public record CreateReviewResponse(Long reviewId, Long hotelId, Integer starRating, Double trustScore, Double weight,
                                        Double hotelRating, Integer hotelReviewCount) {
@@ -54,6 +56,7 @@ public class ReviewService {
 
         profiles.increment(userId, ReviewerProfiles.Counter.REVIEW_COUNT);
         RatingAggregator.Summary summary = ratingAggregator.add(hotelId, star, weight);
+        catalogEvents.ratingUpdated(hotelId, summary.rating(), summary.reviewCount());
         return new CreateReviewResponse(saved.getId(), hotelId, star, trust, weight, summary.rating(), summary.reviewCount());
     }
 }

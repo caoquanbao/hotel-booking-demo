@@ -185,6 +185,14 @@ class CatalogInventoryReviewTest extends IntegrationTestBase {
         assertThat(((Number) summary.get("review_count")).longValue()).isEqualTo(20);
         assertThat((Double) summary.get("weight_sum")).isCloseTo(((Number) actual.get("w")).doubleValue(), org.assertj.core.data.Offset.offset(1e-9));
         assertThat((Double) summary.get("weighted_sum")).isCloseTo(((Number) actual.get("ws")).doubleValue(), org.assertj.core.data.Offset.offset(1e-9));
+        // one rating event per review for Renter's auction quality; the highest reviewCount carries the final rating
+        assertThat(outboxCount("catalog.hotel.rating_updated", hotel)).isEqualTo(20);
+        Map<String, Object> last = jdbc.queryForMap("""
+                SELECT JSON_EXTRACT(payload, '$.payload.reviewCount') AS c, JSON_EXTRACT(payload, '$.payload.rating') AS r FROM outbox_events
+                WHERE event_type = 'catalog.hotel.rating_updated' AND aggregate_id = ?
+                ORDER BY CAST(JSON_EXTRACT(payload, '$.payload.reviewCount') AS UNSIGNED) DESC LIMIT 1""", String.valueOf(hotel));
+        assertThat(Integer.parseInt(String.valueOf(last.get("c")))).isEqualTo(20);
+        assertThat(Double.parseDouble(String.valueOf(last.get("r")))).isCloseTo((Double) summary.get("rating"), org.assertj.core.data.Offset.offset(1e-9));
         assertThat(post("/api/customer/reviews", Map.of("hotelId", hotel, "starRating", 6, "reviewText", "x"), userToken(newUserId())).status()).isEqualTo(400);
         assertThat(post("/api/customer/reviews", Map.of("hotelId", 987654321L, "starRating", 5, "reviewText", "x"), userToken(newUserId())).status()).isEqualTo(404);
         assertThat(post("/api/customer/reviews", Map.of("hotelId", hotel, "starRating", 5, "reviewText", "x"), null).status()).isEqualTo(401);
