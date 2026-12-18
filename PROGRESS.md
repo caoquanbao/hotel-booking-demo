@@ -16,7 +16,7 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 | M7 Docker / CI / observability | done | M7 commit | images, compose (db user per service, pre-declared topology), Prometheus/Grafana/OTel/Jaeger, CI, runbooks, 18-check smoke test |
 | M8 Tests & benchmark | done | M8 commit | failure injection (16 checks), k6 search + contention, search query fix (~50× throughput), coverage |
 | M9 Docs | done | M9 commit | README, docs/diagrams.md, ARCHITECTURE §2 rewritten to match code, INTERVIEW_GUIDE, refund alert gap fixed |
-| M10 Final review | next | — | |
+| M10 Final review | done | M10 commit | full regression green; FINAL_REPORT.md with the 25 criteria and production gaps |
 
 ## M0 — what was done
 
@@ -89,6 +89,15 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
   verified stay + duplicate-text penalty, `auth.user.registered` consumer idempotency, poison message → DLQ,
   VNPay/MoMo HMAC against vectors computed independently in Python, prod guard, pricing rules, dev profile boot + seed.
 * Not tested: real VNPay/MoMo endpoints (no merchant credentials).
+
+## M10 — what was done
+
+* Full regression on one commit: `mvn -B clean verify` (Auth 23, Booking 31, Renter 18, Gateway 5, 0 failures), Notification
+  36 tests, `npm audit --omit=dev` 0, fresh compose stack healthy, smoke test 18/18, failure injection 16/16, refund alert
+  observed end to end (cancel of a paid booking → `REFUND_REQUIRED` dry-run Telegram).
+* AUDIT ARC-05/ARC-06 re-checked against the code and closed. No P0/P1 finding is open.
+* `FINAL_REPORT.md`: acceptance criteria 1–25 with status and evidence, defects found by running things, and the list of
+  what is missing for production (it is not production-ready).
 
 ## M9 — what was done
 
@@ -286,5 +295,7 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 
 ## Next step
 
-M10: full regression (mvn verify, npm test, compose smoke + failure injection), FINAL_REPORT.md with the 25 acceptance
-criteria one by one (status and evidence), remaining risks and production gaps. No production-ready claim.
+The planned roadmap is complete. Candidate follow-ups, in order (FINAL_REPORT §5): refund workflow consuming
+`payment.refund_required`, payment provider sandbox + reconciliation, Notification metrics + Alertmanager, JWT/KYC key
+rotation, further benchmarks (callbacks, auction, multi-instance). The owner still has to answer the two open business
+questions (daily budget reset, refund policy).
