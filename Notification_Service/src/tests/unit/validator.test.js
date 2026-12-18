@@ -17,6 +17,12 @@ describe("notificationSchema", () => {
       payload: { hotelId: "HOTEL-001", roomTypeId: "RT-1", date: "2027-01-01", availableRooms: 1, requestedRooms: 3, message: "x", requestId: "r1" },
       metadata: { idempotencyKey: "inventory-abnormal-r1" }
     }).success).toBe(true);
+    // Booking late-payment / cancel refund alert (amount as a plain decimal string)
+    expect(notificationSchema.safeParse({
+      type: "REFUND_REQUIRED", recipient: {},
+      payload: { bookingCode: "42", paymentCode: "MOMO-42-abc", provider: "MOMO", amount: "1200000", reason: "booking was EXPIRED when payment arrived" },
+      metadata: { idempotencyKey: "refund-required-MOMO-42-abc" }
+    }).success).toBe(true);
   });
 
   test("rejects bad OTPs, non-http links, unknown types and missing e-mail", () => {

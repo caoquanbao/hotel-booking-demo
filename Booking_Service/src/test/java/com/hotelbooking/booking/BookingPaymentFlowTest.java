@@ -149,6 +149,7 @@ class BookingPaymentFlowTest extends IntegrationTestBase {
         assertThat(reserved(rt, today().plusDays(1))).isZero();
         long paymentId = jdbc.queryForObject("SELECT id FROM payments WHERE booking_id = ?", Long.class, id);
         assertThat(outboxCount("payment.refund_required", paymentId)).isEqualTo(1);
+        assertThat(notificationCount("REFUND_REQUIRED", id)).as("ops are alerted to return the money").isEqualTo(1);
     }
 
     @Test
@@ -173,6 +174,7 @@ class BookingPaymentFlowTest extends IntegrationTestBase {
         assertThat(c2.status()).isEqualTo(200);
         assertThat(c2.body().get("data").get("refundRequired").asBoolean()).isTrue();
         assertThat(paymentStatus(confirmed.get("bookingId").asLong())).isEqualTo("REFUND_PENDING");
+        assertThat(notificationCount("REFUND_REQUIRED", confirmed.get("bookingId").asLong())).isEqualTo(1);
         assertThat(reserved(rt, today().plusDays(3))).isZero();
         assertThat(post("/api/customer/bookings/" + confirmed.get("bookingId").asLong() + "/cancel", null, token).status()).isEqualTo(409);
     }

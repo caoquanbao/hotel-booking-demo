@@ -98,6 +98,14 @@ public class BookingEvents {
                 "amount", payment.getAmount().toPlainString(),
                 "currency", payment.getCurrency(),
                 "reason", reason));
+        // payment.refund_required has no consumer yet (no refund integration): without this alert money that must be
+        // returned would only be visible as payments.status = REFUND_PENDING.
+        notifications.opsAlert("REFUND_REQUIRED", "Booking", String.valueOf(payment.getBookingId()), Map.of(
+                "bookingCode", String.valueOf(payment.getBookingId()),
+                "paymentCode", payment.getOrderId(),
+                "provider", payment.getProvider().name(),
+                "amount", payment.getAmount().toPlainString(),
+                "reason", reason), "refund-required-" + payment.getOrderId());
     }
 
     private Map<String, Object> base(Booking b) {

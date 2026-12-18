@@ -59,6 +59,13 @@ const payloadByType = {
     amount,
     reason: z.string().max(500).optional()
   }),
+  [NOTIFICATION_TYPES.REFUND_REQUIRED]: z.object({
+    bookingCode: text(64),
+    paymentCode: text(128),
+    provider: z.string().max(32).optional(),
+    amount,
+    reason: z.string().max(500).optional()
+  }),
   [NOTIFICATION_TYPES.SYSTEM_ERROR]: z.object({
     serviceName: text(100),
     errorCode: z.string().max(100).optional(),

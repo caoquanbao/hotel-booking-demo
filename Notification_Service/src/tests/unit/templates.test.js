@@ -28,6 +28,16 @@ describe("templates", () => {
     expect(oneLine("a\nb")).toBe("a b");
   });
 
+  test("REFUND_REQUIRED alert names the booking, payment and amount", () => {
+    const t = templates.render({
+      type: "REFUND_REQUIRED", recipient: {},
+      payload: { bookingCode: "42", paymentCode: "MOMO-42-abc", provider: "MOMO", amount: "1200000", reason: "late payment" }
+    });
+    expect(t.text).toContain("Refund required");
+    expect(t.text).toContain("MOMO-42-abc (MOMO)");
+    expect(t.text).toContain("1200000");
+  });
+
   test("LOGIN_OTP renders the code", () => {
     const t = templates.render({ type: "LOGIN_OTP", recipient: { name: "An" }, payload: { otp: "123456", expiredInMinutes: 5 } });
     expect(t.subject).toBe("Your sign-in code");

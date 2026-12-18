@@ -11,6 +11,7 @@ describe("resolveChannelByType", () => {
 
   test("maps internal notifications to TELEGRAM", () => {
     expect(resolveChannelByType(NOTIFICATION_TYPES.PAYMENT_FAILED)).toBe(CHANNELS.TELEGRAM);
+    expect(resolveChannelByType(NOTIFICATION_TYPES.REFUND_REQUIRED)).toBe(CHANNELS.TELEGRAM);
     expect(resolveChannelByType(NOTIFICATION_TYPES.SYSTEM_ERROR)).toBe(CHANNELS.TELEGRAM);
     expect(resolveChannelByType(NOTIFICATION_TYPES.INVENTORY_ABNORMAL)).toBe(CHANNELS.TELEGRAM);
     expect(resolveChannelByType(NOTIFICATION_TYPES.RENTER_VERIFICATION_RESULT)).toBe(CHANNELS.TELEGRAM);

@@ -13,7 +13,9 @@ Format: Context · Problem · Considered alternatives · Decision · Trade-offs 
 | [0007](0007-messaging-outbox-and-idempotent-consumers.md) | Messaging: transactional outbox, RabbitMQ topology, idempotent consumers, choreography | Accepted |
 | [0008](0008-api-gateway.md) | Spring Cloud Gateway as the single public entry point | Accepted |
 | [0009](0009-containers-ci-and-observability.md) | Containers, compose topology, CI and observability | Accepted |
+| [0010](0010-jwt-and-service-authentication.md) | RS256 JWT with JWKS, refresh rotation, client-credentials service tokens | Accepted |
 
-Further ADRs are added as milestones land (inventory concurrency, booking state machine, payment idempotency,
-outbox, RabbitMQ semantics, saga decision, wallet source of truth, JWT strategy, gateway, caching, ranking,
-testing, observability).
+Topics without their own ADR are covered inside the ones above: inventory concurrency and the booking state machine
+(0003), payment idempotency (0004), outbox, RabbitMQ semantics and the choreography decision (0007), wallet source of
+truth (0005), JWT strategy (0010), observability and testing in CI (0009). No cache layer was added: no measured
+need (BENCHMARK.md).

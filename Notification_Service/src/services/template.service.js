@@ -9,6 +9,7 @@ const paymentSuccessTemplate = require("../templates/email/payment-success.templ
 const bookingCancelledTemplate = require("../templates/email/booking-cancelled.template");
 
 const paymentFailedTemplate = require("../templates/telegram/payment-failed.template");
+const refundRequiredTemplate = require("../templates/telegram/refund-required.template");
 const systemErrorTemplate = require("../templates/telegram/system-error.template");
 const renterVerificationTemplate = require("../templates/telegram/renter-verification.template");
 const oversellWarningTemplate = require("../templates/telegram/oversell-warning.template");
@@ -21,6 +22,7 @@ const templateMap = Object.freeze({
   [NOTIFICATION_TYPES.PAYMENT_SUCCESS]: paymentSuccessTemplate,
   [NOTIFICATION_TYPES.BOOKING_CANCELLED]: bookingCancelledTemplate,
   [NOTIFICATION_TYPES.PAYMENT_FAILED]: paymentFailedTemplate,
+  [NOTIFICATION_TYPES.REFUND_REQUIRED]: refundRequiredTemplate,
   [NOTIFICATION_TYPES.SYSTEM_ERROR]: systemErrorTemplate,
   [NOTIFICATION_TYPES.RENTER_VERIFICATION_RESULT]: renterVerificationTemplate,
   [NOTIFICATION_TYPES.INVENTORY_ABNORMAL]: oversellWarningTemplate

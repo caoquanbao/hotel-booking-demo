@@ -15,8 +15,8 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 | M6 API Gateway | done | M6 commit | Spring Cloud Gateway 5: routes, edge JWT, Redis rate limits, CORS/headers, 5 tests |
 | M7 Docker / CI / observability | done | M7 commit | images, compose (db user per service, pre-declared topology), Prometheus/Grafana/OTel/Jaeger, CI, runbooks, 18-check smoke test |
 | M8 Tests & benchmark | done | M8 commit | failure injection (16 checks), k6 search + contention, search query fix (~50× throughput), coverage |
-| M9 Docs | next | — | |
-| M10 Final review | not started | — | |
+| M9 Docs | done | M9 commit | README, docs/diagrams.md, ARCHITECTURE §2 rewritten to match code, INTERVIEW_GUIDE, refund alert gap fixed |
+| M10 Final review | next | — | |
 
 ## M0 — what was done
 
@@ -89,6 +89,24 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
   verified stay + duplicate-text penalty, `auth.user.registered` consumer idempotency, poison message → DLQ,
   VNPay/MoMo HMAC against vectors computed independently in Python, prod guard, pricing rules, dev profile boot + seed.
 * Not tested: real VNPay/MoMo endpoints (no merchant credentials).
+
+## M9 — what was done
+
+* `README.md` (new): architecture, service table, quick start, demo walkthrough (commands run against the compose stack
+  and checked), test/benchmark results table, repository map.
+* `docs/diagrams.md`: deployment, booking + payment sequence, booking state machine, event catalogue with producers and
+  consumers, ads auction/click sequence, payouts, data ownership. Names copied from code, migrations and
+  `definitions.json`.
+* `ARCHITECTURE.md` §2 rewritten to describe the implemented system (it still described planned tables, Redis use by
+  Booking/Renter and a partner sync in Renter).
+* `docs/INTERVIEW_GUIDE.md`: pitch, original problems → fixes → proof, deep-dive answers with file references, trade-offs,
+  next steps, limits.
+* Gap found while writing the event catalogue (AUDIT ARC-11): `payment.refund_required` has no consumer, so a late or
+  cancelled-after-payment refund reached nobody. Booking now writes a `REFUND_REQUIRED` ops alert in the same
+  transaction; Notification gained the type, validation and a Telegram template. Tests: Booking 31/31 (late payment and
+  cancel-after-payment assert the alert), Notification 36/36 (validator + template).
+* `booking.created`, `booking.expired`, `booking.payment_failed` and `payment.refund_required` remain without a queue on
+  purpose (future consumers); documented as unroutable in diagrams and the interview guide.
 
 ## M8 — what was done
 
@@ -217,6 +235,8 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 
 ## Decisions (business ambiguities resolved conservatively)
 
+* A payment that cannot be honoured (booking expired/cancelled) is never auto-refunded: ops get a `REFUND_REQUIRED` alert and refund manually (no provider refund API in scope).
+
 * Booking statuses: keep existing `PENDING_PAYMENT, CONFIRMED, CANCELLED, COMPLETED`; add `EXPIRED`, `PAYMENT_FAILED`.
   Legacy `PAID` rows are migrated to `CONFIRMED` (code already treated them as equivalent).
 * A stay becomes `COMPLETED` automatically once its check-out date has passed while `CONFIRMED` (nothing set it before; payout depends on it).
@@ -266,6 +286,5 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 
 ## Next step
 
-M9: root README (architecture overview, quick start, demo walkthrough with the seeded accounts), Mermaid diagrams
-(services/topology, booking + payment sequence, event flow), docs/INTERVIEW_GUIDE.md, ADR index review; then M10
-FINAL_REPORT.md (acceptance criteria one by one, what is verified, what remains; no production-ready claim).
+M10: full regression (mvn verify, npm test, compose smoke + failure injection), FINAL_REPORT.md with the 25 acceptance
+criteria one by one (status and evidence), remaining risks and production gaps. No production-ready claim.
