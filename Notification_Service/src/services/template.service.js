@@ -3,6 +3,7 @@ const { ValidationError } = require("../utils/errors");
 
 const verifyEmailTemplate = require("../templates/email/verify-email.template");
 const resetPasswordTemplate = require("../templates/email/reset-password.template");
+const loginOtpTemplate = require("../templates/email/login-otp.template");
 const bookingConfirmationTemplate = require("../templates/email/booking-confirmation.template");
 const paymentSuccessTemplate = require("../templates/email/payment-success.template");
 const bookingCancelledTemplate = require("../templates/email/booking-cancelled.template");
@@ -15,6 +16,7 @@ const oversellWarningTemplate = require("../templates/telegram/oversell-warning.
 const templateMap = Object.freeze({
   [NOTIFICATION_TYPES.VERIFY_EMAIL]: verifyEmailTemplate,
   [NOTIFICATION_TYPES.RESET_PASSWORD]: resetPasswordTemplate,
+  [NOTIFICATION_TYPES.LOGIN_OTP]: loginOtpTemplate,
   [NOTIFICATION_TYPES.BOOKING_CONFIRMATION]: bookingConfirmationTemplate,
   [NOTIFICATION_TYPES.PAYMENT_SUCCESS]: paymentSuccessTemplate,
   [NOTIFICATION_TYPES.BOOKING_CANCELLED]: bookingCancelledTemplate,

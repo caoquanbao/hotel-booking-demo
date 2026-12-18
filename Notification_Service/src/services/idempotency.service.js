@@ -1,73 +1,126 @@
 const env = require("../config/env");
 
-class IdempotencyService {
-  constructor(options = {}) {
-    this.ttlMs = options.ttlMs || env.idempotencyTtlMs;
-    this.store = new Map();
+/**
+ * Process-local store (tests, local runs without Redis). Not safe across instances or restarts.
+ */
+class MemoryIdempotencyStore {
+  constructor() {
+    this.map = new Map();
   }
 
-  cleanup() {
-    const now = Date.now();
+  async setIfAbsent(key, value, ttlMs) {
+    this.expire();
+    if (this.map.has(key)) {
+      return false;
+    }
+    this.map.set(key, { value, expiresAt: Date.now() + ttlMs });
+    return true;
+  }
 
-    for (const [key, value] of this.store.entries()) {
-      if (value.expiresAt <= now) {
-        this.store.delete(key);
+  async get(key) {
+    this.expire();
+    const entry = this.map.get(key);
+    return entry ? entry.value : null;
+  }
+
+  async set(key, value, ttlMs) {
+    this.map.set(key, { value, expiresAt: Date.now() + ttlMs });
+  }
+
+  async delete(key) {
+    this.map.delete(key);
+  }
+
+  async ping() {
+    return true;
+  }
+
+  expire() {
+    const now = Date.now();
+    for (const [key, entry] of this.map.entries()) {
+      if (entry.expiresAt <= now) {
+        this.map.delete(key);
       }
     }
   }
+}
 
-  get(key) {
-    if (!key) {
-      return null;
-    }
-
-    this.cleanup();
-    return this.store.get(key) || null;
+/** Redis store: SET NX PX makes "first delivery wins" atomic across instances; survives restarts. */
+class RedisIdempotencyStore {
+  constructor(client, prefix = "notification:idem:") {
+    this.client = client;
+    this.prefix = prefix;
   }
 
-  begin(key) {
+  async setIfAbsent(key, value, ttlMs) {
+    const result = await this.client.set(this.prefix + key, value, { NX: true, PX: ttlMs });
+    return result === "OK";
+  }
+
+  async get(key) {
+    return this.client.get(this.prefix + key);
+  }
+
+  async set(key, value, ttlMs) {
+    await this.client.set(this.prefix + key, value, { PX: ttlMs });
+  }
+
+  async delete(key) {
+    await this.client.del(this.prefix + key);
+  }
+
+  async ping() {
+    return (await this.client.ping()) === "PONG";
+  }
+}
+
+/**
+ * At-most-once sending per idempotency key. A key is PROCESSING while a send is in flight (short TTL, so a crashed
+ * worker does not block the key forever), COMPLETED for the retention period afterwards, and released on failure so
+ * the message can be retried.
+ */
+class IdempotencyService {
+  constructor(options = {}) {
+    this.store = options.store || new MemoryIdempotencyStore();
+    this.ttlMs = options.ttlMs || env.idempotencyTtlMs;
+    this.processingTtlMs = options.processingTtlMs || env.idempotencyProcessingTtlMs;
+  }
+
+  async begin(key) {
     if (!key) {
       return { skipped: true };
     }
-
-    this.cleanup();
-    const existing = this.store.get(key);
-
-    if (existing) {
-      return { duplicated: true, record: existing };
+    const processing = JSON.stringify({ status: "PROCESSING", createdAt: new Date().toISOString() });
+    if (await this.store.setIfAbsent(key, processing, this.processingTtlMs)) {
+      return { duplicated: false };
     }
-
-    const record = {
-      status: "PROCESSING",
-      createdAt: new Date().toISOString(),
-      expiresAt: Date.now() + this.ttlMs,
-      result: null
-    };
-
-    this.store.set(key, record);
-    return { duplicated: false, record };
+    const raw = await this.store.get(key);
+    // the key expired between the two calls: treat as a fresh attempt
+    if (raw === null) {
+      return this.begin(key);
+    }
+    return { duplicated: true, record: JSON.parse(raw) };
   }
 
-  complete(key, result) {
+  async complete(key, result) {
     if (!key) {
       return;
     }
-
-    this.store.set(key, {
-      status: "COMPLETED",
-      createdAt: new Date().toISOString(),
-      expiresAt: Date.now() + this.ttlMs,
-      result
-    });
+    await this.store.set(key, JSON.stringify({ status: "COMPLETED", completedAt: new Date().toISOString(), result }), this.ttlMs);
   }
 
-  fail(key) {
+  async fail(key) {
     if (!key) {
       return;
     }
+    await this.store.delete(key);
+  }
 
-    this.store.delete(key);
+  async ping() {
+    return this.store.ping();
   }
 }
 
 module.exports = IdempotencyService;
+module.exports.MemoryIdempotencyStore = MemoryIdempotencyStore;
+module.exports.RedisIdempotencyStore = RedisIdempotencyStore;

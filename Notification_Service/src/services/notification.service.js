@@ -1,15 +1,14 @@
 const { CHANNELS, resolveChannelByType } = require("../constants/channels");
 const logger = require("../utils/logger");
+const { maskEmail } = require("../utils/html");
 const { ConflictError, ValidationError } = require("../utils/errors");
 
+/**
+ * Renders and sends one notification. Used by the RabbitMQ consumer (main path) and the internal HTTP API.
+ * Never logs payloads: they can contain one-time codes and links.
+ */
 class NotificationService {
-  constructor({
-    emailService,
-    telegramService,
-    templateService,
-    retryService,
-    idempotencyService
-  }) {
+  constructor({ emailService, telegramService, templateService, retryService, idempotencyService }) {
     this.emailService = emailService;
     this.telegramService = telegramService;
     this.templateService = templateService;
@@ -25,19 +24,13 @@ class NotificationService {
     }
 
     const idempotencyKey = notification.metadata && notification.metadata.idempotencyKey;
-    const idempotencyCheck = this.idempotencyService.begin(idempotencyKey);
+    const check = await this.idempotencyService.begin(idempotencyKey);
 
-    if (idempotencyCheck.duplicated) {
-      logger.info("Duplicate notification request detected", {
-        requestId,
-        type: notification.type,
-        idempotencyKey
-      });
+    if (check.duplicated) {
+      logger.info("Duplicate notification request detected", { requestId, type: notification.type, idempotencyKey });
 
-      if (idempotencyCheck.record.status === "PROCESSING") {
-        throw new ConflictError("Notification with this idempotency key is already being processed", {
-          idempotencyKey
-        });
+      if (check.record.status === "PROCESSING") {
+        throw new ConflictError("Notification with this idempotency key is already being processed", { idempotencyKey });
       }
 
       return {
@@ -45,56 +38,44 @@ class NotificationService {
         duplicated: true,
         type: notification.type,
         idempotencyKey,
-        cachedResult: idempotencyCheck.record.result
+        cachedResult: check.record.result
       };
     }
 
-    const template = this.templateService.render(notification);
+    let template;
+    try {
+      template = this.templateService.render(notification);
+    } catch (error) {
+      await this.idempotencyService.fail(idempotencyKey);
+      throw error;
+    }
 
     try {
       const providerResult = await this.retryService.execute(
         async () => {
           if (channel === CHANNELS.EMAIL) {
-            return this.emailService.send({
-              recipient: notification.recipient,
-              template,
-              requestId
-            });
+            return this.emailService.send({ recipient: notification.recipient, template, requestId });
           }
-
-          return this.telegramService.send({
-            recipient: notification.recipient,
-            template,
-            requestId
-          });
+          return this.telegramService.send({ recipient: notification.recipient, template, requestId });
         },
-        {
-          requestId,
-          type: notification.type
-        }
+        { requestId, type: notification.type }
       );
 
       const result = {
         status: "SENT",
         type: notification.type,
         channel,
-        recipient: notification.recipient,
+        recipient: channel === CHANNELS.EMAIL ? maskEmail(notification.recipient.email) : "ops",
         idempotencyKey: idempotencyKey || null,
-        providerResult,
+        dryRun: Boolean(providerResult && providerResult.dryRun),
         sentAt: new Date().toISOString()
       };
 
-      this.idempotencyService.complete(idempotencyKey, result);
-
-      logger.info("Notification sent successfully", {
-        requestId,
-        type: notification.type,
-        channel
-      });
-
+      await this.idempotencyService.complete(idempotencyKey, result);
+      logger.info("Notification sent", { requestId, type: notification.type, channel, dryRun: result.dryRun });
       return result;
     } catch (error) {
-      this.idempotencyService.fail(idempotencyKey);
+      await this.idempotencyService.fail(idempotencyKey);
       throw error;
     }
   }

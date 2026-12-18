@@ -11,8 +11,8 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 | M2 Auth: data + hardening | done | M2 commit | auth_db + Flyway, RS256/JWKS, OTP/lockout, refresh rotation, outbox e-mails, 23 tests |
 | M3 Booking correctness | done | M3 commit | booking_db, inventory, payments, partner sync, search, reviews, 31 tests |
 | M4 Renter / wallet / ads / payout | done | M4 commit | renter_db, read models, wallet ledger, GSP auction, payouts, encrypted KYC, 18 tests |
-| M5 Messaging & Notification | next | — | |
-| M6 API Gateway | not started | — | |
+| M5 Messaging & Notification | done | M5 commit | RabbitMQ consumer, Redis idempotency, retry queue + DLQ, JWKS service auth, escaped templates, 35 tests |
+| M6 API Gateway | next | — | |
 | M7 Docker / CI / observability | not started | — | |
 | M8 Tests & benchmark | not started | — | |
 | M9 Docs | not started | — | |
@@ -89,6 +89,27 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
   verified stay + duplicate-text penalty, `auth.user.registered` consumer idempotency, poison message → DLQ,
   VNPay/MoMo HMAC against vectors computed independently in Python, prod guard, pricing rules, dev profile boot + seed.
 * Not tested: real VNPay/MoMo endpoints (no merchant credentials).
+
+## M5 — what was done
+
+* Notification consumes `notification.requested` from RabbitMQ (`notification.requests`, same DLX convention as the
+  Java consumers). Invalid/malformed → DLQ at once; transient failures → TTL retry queue (5 s, 10 s, 20 s, …) → DLQ after
+  5 attempts. Sending is at-most-once per idempotency key via Redis `SET NX` (memory store only outside production).
+* Internal HTTP API requires an Auth service token (RS256 against the JWKS, audience `hotel-booking-internal`, scope
+  `notifications.send`); a small dependency-free verifier (signature, iss, aud, exp/nbf, scope, kid refresh throttle).
+* `LOGIN_OTP` type and template added (Auth already emitted it). All templates escape HTML, only render http(s) links,
+  and keep subjects on one line. Logs no longer contain payloads, bot tokens or full e-mail addresses; 5xx responses no
+  longer echo internal messages; validation errors list field paths only.
+* Dependencies: axios, uuid, joi, nodemon removed (built-in `fetch`, `crypto.randomUUID`); express 5, nodemailer 10,
+  zod 4, jest 30. `npm audit --omit=dev` → 0 vulnerabilities (baseline: 10 incl. 1 critical). 18 moderate findings remain
+  in dev-only transitive packages of jest/testcontainers (glob/minimatch) with no non-breaking fix.
+* Removed the empty `event.publisher.js` placeholder. Health: `/health/live`, `/health/ready` (consumer + store).
+* Tests: `npm test` → 9 suites, 35 tests, 0 failures: templates (XSS, javascript: links, header injection, OTP),
+  validator against the exact payloads the Java services produce, JWT verifier (audience, issuer, expiry, scope, foreign
+  key, alg none, kid refresh throttle), service idempotency and failure release, consumer outcome decisions, HTTP API
+  (401/403/200/400, no payload echo, health), and Testcontainers RabbitMQ + Redis: 10 redeliveries across two consumer
+  instances → 1 send, poison → DLQ, transient failures retried to success, permanent failure → DLQ after 3 attempts.
+* Not tested: real SMTP/Telegram delivery (dry-run by rule); Java outbox → Node consumer end-to-end is covered in M8.
 
 ## M4 — what was done
 
@@ -169,5 +190,6 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 
 ## Next step
 
-M5 Notification: consume `notification.requested` from RabbitMQ (idempotency key in Redis, DLQ), LOGIN_OTP template,
-HTML escaping in templates, npm audit fixes, protect the HTTP endpoint with service tokens (JWKS).
+M6 API Gateway (Spring Cloud Gateway): single public entry on port 8000, routes to Auth/Booking/Renter, JWT check at
+the edge plus services keep their own checks, Redis rate limiting (login, OTP, search, auction/click), correlation id,
+CORS and security headers. Then M7 compose with RabbitMQ definitions that pre-declare every consumer queue.

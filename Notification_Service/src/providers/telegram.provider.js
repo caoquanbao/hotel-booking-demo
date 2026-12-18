@@ -1,45 +1,38 @@
-const axios = require("axios");
 const telegramConfig = require("../config/telegram.config");
+const env = require("../config/env");
 const logger = require("../utils/logger");
 const { ProviderError } = require("../utils/errors");
 
 class TelegramProvider {
-  constructor() {
-    this.enabled = telegramConfig.enabled;
+  constructor(options = {}) {
+    this.enabled = options.enabled !== undefined ? options.enabled : telegramConfig.enabled;
+    this.fetch = options.fetch || globalThis.fetch;
+    this.timeoutMs = options.timeoutMs || env.providerTimeoutMs;
   }
 
   async send({ chatId, text, requestId }) {
     if (!this.enabled) {
-      logger.info("Telegram provider is disabled. Dry run completed.", {
-        requestId,
-        chatId,
-        text
-      });
-
-      return {
-        provider: "telegram",
-        dryRun: true,
-        chatId
-      };
+      logger.info("Telegram provider is disabled. Dry run completed.", { requestId, chars: text ? text.length : 0 });
+      return { provider: "telegram", dryRun: true };
     }
 
+    let response;
     try {
-      const url = `${telegramConfig.apiBaseUrl}/bot${telegramConfig.botToken}/sendMessage`;
-      const response = await axios.post(url, {
-        chat_id: chatId,
-        text
+      // the bot token is part of the URL: never log the URL or the raw error
+      response = await this.fetch(`${telegramConfig.apiBaseUrl}/bot${telegramConfig.botToken}/sendMessage`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ chat_id: chatId, text }),
+        signal: AbortSignal.timeout(this.timeoutMs)
       });
-
-      return {
-        provider: "telegram",
-        messageId: response.data && response.data.result ? response.data.result.message_id : null,
-        ok: response.data ? response.data.ok : true
-      };
     } catch (error) {
-      throw new ProviderError("Failed to send telegram message", {
-        originalMessage: error.message
-      });
+      throw new ProviderError("Failed to reach Telegram", { reason: error.name });
     }
+    if (!response.ok) {
+      throw new ProviderError("Telegram rejected the message", { status: response.status });
+    }
+    const body = await response.json().catch(() => ({}));
+    return { provider: "telegram", messageId: body.result ? body.result.message_id : null, ok: body.ok !== false };
   }
 }
 

@@ -7,6 +7,7 @@ function wait(ms) {
 
 class RetryService {
   constructor(options = {}) {
+    // in-process retries for short provider hiccups; longer outages are retried through the RabbitMQ retry queue
     this.maxAttempts = options.maxAttempts || env.retryMaxAttempts;
     this.baseDelayMs = options.baseDelayMs || env.retryBaseDelayMs;
   }
@@ -19,6 +20,9 @@ class RetryService {
         return await task(attempt);
       } catch (error) {
         lastError = error;
+        if (error && error.statusCode && error.statusCode < 500) {
+          throw error; // validation-type errors never succeed on retry
+        }
 
         logger.warn("Notification delivery attempt failed", {
           requestId: context.requestId,

@@ -1,24 +1,36 @@
 const IdempotencyService = require("../../services/idempotency.service");
 
-describe("IdempotencyService", () => {
-  test("returns duplicated state for an existing key", () => {
-    const service = new IdempotencyService({ ttlMs: 1000 });
-
-    const first = service.begin("sample-key");
-    const second = service.begin("sample-key");
-
-    expect(first.duplicated).toBe(false);
+describe("IdempotencyService (memory store)", () => {
+  test("second begin with the same key is a duplicate", async () => {
+    const service = new IdempotencyService({ ttlMs: 1000, processingTtlMs: 1000 });
+    expect((await service.begin("k")).duplicated).toBe(false);
+    const second = await service.begin("k");
     expect(second.duplicated).toBe(true);
+    expect(second.record.status).toBe("PROCESSING");
   });
 
-  test("stores completed result", () => {
-    const service = new IdempotencyService({ ttlMs: 1000 });
-    const result = { status: "SENT" };
+  test("completed results are returned to duplicates", async () => {
+    const service = new IdempotencyService({ ttlMs: 1000, processingTtlMs: 1000 });
+    await service.begin("k");
+    await service.complete("k", { status: "SENT" });
+    const dup = await service.begin("k");
+    expect(dup.record.status).toBe("COMPLETED");
+    expect(dup.record.result).toEqual({ status: "SENT" });
+  });
 
-    service.begin("sample-key");
-    service.complete("sample-key", result);
+  test("failure releases the key and a stuck PROCESSING key expires", async () => {
+    const service = new IdempotencyService({ ttlMs: 1000, processingTtlMs: 30 });
+    await service.begin("a");
+    await service.fail("a");
+    expect((await service.begin("a")).duplicated).toBe(false);
 
-    expect(service.get("sample-key").result).toEqual(result);
-    expect(service.get("sample-key").status).toBe("COMPLETED");
+    await service.begin("b");
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await service.begin("b")).duplicated).toBe(false);
+  });
+
+  test("requests without a key are never de-duplicated", async () => {
+    const service = new IdempotencyService();
+    expect((await service.begin(undefined)).skipped).toBe(true);
   });
 });

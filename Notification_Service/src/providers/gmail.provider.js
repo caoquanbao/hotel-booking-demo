@@ -2,6 +2,7 @@ const nodemailer = require("nodemailer");
 const mailConfig = require("../config/mail.config");
 const logger = require("../utils/logger");
 const { ProviderError } = require("../utils/errors");
+const { maskEmail } = require("../utils/html");
 
 class GmailProvider {
   constructor() {
@@ -11,7 +12,10 @@ class GmailProvider {
           host: mailConfig.host,
           port: mailConfig.port,
           secure: mailConfig.secure,
-          auth: mailConfig.auth
+          auth: mailConfig.auth,
+          connectionTimeout: 10000,
+          greetingTimeout: 10000,
+          socketTimeout: 20000
         })
       : null;
   }
@@ -20,14 +24,13 @@ class GmailProvider {
     if (!this.enabled) {
       logger.info("Email provider is disabled. Dry run completed.", {
         requestId,
-        to,
-        subject
+        to: maskEmail(to)
       });
 
       return {
         provider: "gmail",
         dryRun: true,
-        accepted: [to]
+        accepted: 1
       };
     }
 
@@ -43,11 +46,12 @@ class GmailProvider {
       return {
         provider: "gmail",
         messageId: info.messageId,
-        accepted: info.accepted
+        accepted: info.accepted ? info.accepted.length : 0
       };
     } catch (error) {
-      throw new ProviderError("Failed to send email via Gmail provider", {
-        originalMessage: error.message
+      throw new ProviderError("Failed to send email via SMTP provider", {
+        code: error.code || null,
+        responseCode: error.responseCode || null
       });
     }
   }
