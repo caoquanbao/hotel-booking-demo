@@ -1,0 +1,170 @@
+spring:
+  application:
+    name: auth-service
+  config:
+    import: optional:file:../.env[.properties],optional:file:.env[.properties]
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${AUTH_DB_NAME:auth_db}?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+    username: ${AUTH_DB_USERNAME}
+    password: ${AUTH_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${AUTH_DB_POOL_SIZE:10}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 500ms
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: ${AUTH_PORT:8080}
+  shutdown: graceful
+  forward-headers-strategy: native  # Tomcat RemoteIpValve: trusts X-Forwarded-For only from internal proxy addresses
+  error:
+    include-message: never
+    include-stacktrace: never
+
+auth:
+  jwt:
+    issuer: ${JWT_ISSUER:hotel-booking-auth}
+    audience: hotel-booking-api
+    internal-audience: hotel-booking-internal
+    access-token-ttl: ${JWT_ACCESS_TTL:15m}
+    private-key-pem: ${JWT_PRIVATE_KEY_PEM:}
+    public-key-pem: ${JWT_PUBLIC_KEY_PEM:}
+    generate-key-if-missing: false
+  refresh-token-ttl: ${REFRESH_TOKEN_TTL:7d}
+  otp:
+    secret: ${OTP_SECRET}
+  links:
+    frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:3000}
+    public-api-base-url: ${PUBLIC_API_BASE_URL:http://localhost:8000}
+  service-clients:
+    - client-id: booking-service
+      client-secret: ${BOOKING_SERVICE_CLIENT_SECRET}
+      scopes: [ notifications.send ]
+    - client-id: renter-service
+      client-secret: ${RENTER_SERVICE_CLIENT_SECRET}
+      scopes: [ notifications.send ]
+  google:
+    enabled: false
+
+platform:
+  outbox:
+    enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  health:
+    mail:
+      enabled: false
+  observations:
+    key-values:
+      application: auth-service
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:logstash}
+  level:
+    root: INFO
+
+springdoc:
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:true}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+auth:
+  jwt:
+    generate-key-if-missing: true
+  dev-seed:
+    enabled: true
+    password: ${DEV_SEED_PASSWORD:Demo@12345}
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:}
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+
+---
+spring:
+  config:
+    activate:
+      on-profile: test
+auth:
+  jwt:
+    generate-key-if-missing: true
+management:
+  tracing:
+    sampling:
+      probability: 0.0
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+---
+spring:
+  config:
+    activate:
+      on-profile: google
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID}
+            client-secret: ${GOOGLE_CLIENT_SECRET}
+            scope: openid,profile,email
+auth:
+  google:
+    enabled: true

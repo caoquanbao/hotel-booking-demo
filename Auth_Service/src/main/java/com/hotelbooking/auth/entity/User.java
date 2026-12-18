@@ -1,9 +1,21 @@
 package com.hotelbooking.auth.entity;
 
-import java.time.Instant;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
-import jakarta.persistence.*;
-import lombok.*;
+import java.time.Instant;
 
 @Entity
 @Table(name = "users")
@@ -18,66 +30,34 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(unique = true, nullable = false)
+    @Column(nullable = false, unique = true)
     private String email;
 
-    /**
-     * Chỉ dùng cho LOCAL.
-     * Với GOOGLE user có thể null (vì login bằng OAuth).
-     */
-    @Column(nullable = true)
-    private String password;
+    /** BCrypt hash; null for Google-only accounts. */
+    @Column(name = "password_hash")
+    private String passwordHash;
 
-    /**
-     * LOCAL hoặc GOOGLE
-     */
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(nullable = false, length = 16)
     private AuthProvider provider;
 
-    @Column(nullable = false)
-    private String role;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private Role role;
 
-    /**
-     * Verify email (thường chỉ bắt buộc với LOCAL)
-     */
     @Column(nullable = false)
     @Builder.Default
     private boolean emailVerified = false;
 
-    /**
-     * Mốc thời gian đổi mật khẩu gần nhất.
-     * Dùng để revoke access token: nếu jwt.iat < passwordChangedAt => reject.
-     */
-    @Column(nullable = true)
     private Instant passwordChangedAt;
 
-    /**
-     * (Optional) nếu muốn revoke tất cả token ngay lập tức
-     */
+    /** Embedded in access tokens as {@code tv}; bumping it revokes every outstanding access token of the user. */
     @Column(nullable = false)
     @Builder.Default
-    private Long tokenVersion = 0L;
-
-    // =========================
-    // 🔐 BRUTE FORCE + ACCOUNT LOCK
-    // =========================
-
-    /**
-     * Số lần login sai liên tiếp
-     */
-    @Column(nullable = false)
-    @Builder.Default
-    private int failedLoginCount = 0;
-
-    /**
-     * Nếu != null và > now => account đang bị lock
-     */
-    @Column(nullable = true)
-    private Instant lockUntil;
+    private long tokenVersion = 0L;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(nullable = false, length = 16)
     @Builder.Default
     private AuthStatus authStatus = AuthStatus.NORMAL;
 
@@ -89,14 +69,28 @@ public class User {
     @Builder.Default
     private int failedOtpAttempts = 0;
 
-    @Column(nullable = true)
+    private Instant lockUntil;
+
     private Instant otpCooldownUntil;
 
-    public boolean isLocked() {
-        return lockUntil != null && lockUntil.isAfter(Instant.now());
+    @Column(nullable = false, updatable = false, insertable = false)
+    private Instant createdAt;
+
+    @Column(nullable = false, updatable = false, insertable = false)
+    private Instant updatedAt;
+
+    @PrePersist
+    void normalize() {
+        if (email != null) {
+            email = email.trim().toLowerCase();
+        }
     }
 
-    public enum AuthProvider {
-        LOCAL, GOOGLE
+    public boolean isLocked(Instant now) {
+        return lockUntil != null && lockUntil.isAfter(now);
+    }
+
+    public boolean isInOtpCooldown(Instant now) {
+        return otpCooldownUntil != null && otpCooldownUntil.isAfter(now);
     }
 }

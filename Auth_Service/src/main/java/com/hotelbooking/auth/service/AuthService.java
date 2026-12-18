@@ -1,364 +1,182 @@
 package com.hotelbooking.auth.service;
 
-import java.security.SecureRandom;
-import java.time.Duration;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.Base64;
-
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
+import com.hotelbooking.auth.config.AuthProperties;
 import com.hotelbooking.auth.dto.AuthResponse;
-import com.hotelbooking.auth.dto.LoginRequest;
-import com.hotelbooking.auth.dto.OtpResendRequest;
-import com.hotelbooking.auth.dto.OtpVerifyRequest;
-import com.hotelbooking.auth.dto.RefreshRequest;
+import com.hotelbooking.auth.entity.AuthProvider;
 import com.hotelbooking.auth.entity.AuthStatus;
 import com.hotelbooking.auth.entity.RefreshToken;
 import com.hotelbooking.auth.entity.SecurityEventType;
 import com.hotelbooking.auth.entity.User;
-import com.hotelbooking.auth.exception.EmailNotVerifiedException;
-import com.hotelbooking.auth.exception.InvalidCredentialsException;
-import com.hotelbooking.auth.exception.InvalidOtpException;
-import com.hotelbooking.auth.exception.InvalidRefreshTokenException;
-import com.hotelbooking.auth.exception.OtpCooldownException;
-import com.hotelbooking.auth.exception.OtpNotRequiredException;
-import com.hotelbooking.auth.exception.OtpRequiredException;
-import com.hotelbooking.auth.exception.RefreshTokenExpiredException;
-import com.hotelbooking.auth.repository.RefreshTokenRepository;
 import com.hotelbooking.auth.repository.UserRepository;
-import com.hotelbooking.auth.security.JwtProvider;
-import com.hotelbooking.auth.util.TokenHash;
+import com.hotelbooking.auth.security.TokenService;
+import io.micrometer.core.instrument.MeterRegistry;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import lombok.RequiredArgsConstructor;
+import java.time.Instant;
+import java.util.Locale;
+import java.util.Optional;
 
+/**
+ * Login orchestration. Deliberately <b>not</b> one big transaction: each step commits on its own (failure counters,
+ * OTP issuance, token issuance) and errors are raised only afterwards, so a rejected login can never roll back the
+ * protection state it just recorded (root cause of AUDIT SEC-06 / SEC-09).
+ * <p>
+ * Order: rate limit → password check → lock check → e-mail verified → OTP step-up → tokens.
+ * The OTP is never generated before the password has been verified (AUDIT SEC-10).
+ */
+@Slf4j
 @Service
-@RequiredArgsConstructor
 public class AuthService {
 
+    /** BCrypt hash of a random string; compared against when the user does not exist to keep timing uniform. */
+    private static final String DUMMY_HASH = "$2a$10$7EqJtq98hPqEX7fNZaFWoOhi5BWX4Z6K3n0bWlzG6WQcxH0cT4m9K";
+
     private final UserRepository userRepository;
-    private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
-    private final JwtProvider jwtProvider;
-    private final LoginBruteForceService loginBruteForceService;
-    private final AccountLockService accountLockService;
-    private final LoginOtpService loginOtpService;
-    private final SecurityAuditService securityAuditService;
+    private final TokenService tokenService;
+    private final RefreshTokenService refreshTokenService;
+    private final LoginAttemptService loginAttemptService;
+    private final OtpChallengeService otpChallengeService;
+    private final SecurityAuditService auditService;
+    private final RateLimiter rateLimiter;
+    private final AuthProperties properties;
+    private final MeterRegistry meterRegistry;
 
-    private final long REFRESH_DAYS = 7;
+    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, TokenService tokenService,
+                       RefreshTokenService refreshTokenService, LoginAttemptService loginAttemptService,
+                       OtpChallengeService otpChallengeService, SecurityAuditService auditService,
+                       RateLimiter rateLimiter, AuthProperties properties, MeterRegistry meterRegistry) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.tokenService = tokenService;
+        this.refreshTokenService = refreshTokenService;
+        this.loginAttemptService = loginAttemptService;
+        this.otpChallengeService = otpChallengeService;
+        this.auditService = auditService;
+        this.rateLimiter = rateLimiter;
+        this.properties = properties;
+        this.meterRegistry = meterRegistry;
+    }
 
-    private static final int MAX_FAILED_PASSWORD = 5;
-    private static final int MAX_FAILED_OTP = 5;
-    private static final int OTP_COOLDOWN_MINUTES = 10;
+    public AuthResponse login(String rawEmail, String password, ClientInfo client) {
+        String email = normalize(rawEmail);
+        AuthProperties.RateLimit limits = properties.getRateLimit();
+        if (!rateLimiter.tryAcquire("login:ip:" + client.ip(), limits.getLoginPerIp(), limits.getWindow())
+                || !rateLimiter.tryAcquire("login:email:" + email, limits.getLoginPerEmail(), limits.getWindow())) {
+            count("rate_limited");
+            throw AuthErrors.tooManyRequests();
+        }
 
-    // =========================================================
-    // LOGIN
-    // =========================================================
+        Optional<User> found = userRepository.findByEmail(email);
+        if (found.isEmpty() || found.get().getPasswordHash() == null) {
+            passwordEncoder.matches(password, DUMMY_HASH);
+            count("invalid_credentials");
+            throw AuthErrors.invalidCredentials();
+        }
+        User user = found.get();
+        Instant now = Instant.now();
 
-    @Transactional
-    public AuthResponse login(LoginRequest request, String ip, String userAgent) {
-
-        loginBruteForceService.checkAllowed(ip, request.getEmail());
-
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(InvalidCredentialsException::new);
-
-        accountLockService.assertNotLocked(user);
-
-        // ================= OTP_REQUIRED =================
+        if (user.isLocked(now)) {
+            count("locked");
+            throw AuthErrors.accountLocked();
+        }
+        if (!passwordEncoder.matches(password, user.getPasswordHash())) {
+            LoginAttemptService.Outcome outcome = loginAttemptService.recordPasswordFailure(user.getId(), client);
+            count("invalid_credentials");
+            throw outcome == LoginAttemptService.Outcome.LOCKED ? AuthErrors.accountLocked() : AuthErrors.invalidCredentials();
+        }
+        if (user.getProvider() == AuthProvider.LOCAL && !user.isEmailVerified()) {
+            auditService.log(user.getId(), SecurityEventType.LOGIN_FAILED, client, "email not verified");
+            count("email_not_verified");
+            throw AuthErrors.emailNotVerified();
+        }
         if (user.getAuthStatus() == AuthStatus.OTP_REQUIRED) {
-
-            if (user.getOtpCooldownUntil() != null &&
-                    Instant.now().isBefore(user.getOtpCooldownUntil())) {
-                throw new OtpCooldownException();
+            if (user.isInOtpCooldown(now)) {
+                throw AuthErrors.otpCooldown();
             }
-
-            loginOtpService.ensureOtpSent(user, ip, userAgent, false);
-
-            securityAuditService.log(
-                    user.getId(),
-                    SecurityEventType.OTP_REQUIRED,
-                    ip,
-                    userAgent,
-                    null
-            );
-
-            throw new OtpRequiredException();
-        }
-
-        // ================= PASSWORD CHECK =================
-        boolean matches = passwordEncoder.matches(
-                request.getPassword(),
-                user.getPassword()
-        );
-
-        if (!matches) {
-
-            loginBruteForceService.onFailed(ip, request.getEmail());
-            accountLockService.onLoginFailure(user);
-
-            securityAuditService.log(
-                    user.getId(),
-                    SecurityEventType.LOGIN_FAILED,
-                    ip,
-                    userAgent,
-                    "Wrong password"
-            );
-
-            int failed = user.getFailedPasswordAttempts() + 1;
-            user.setFailedPasswordAttempts(failed);
-
-            if (failed >= MAX_FAILED_PASSWORD) {
-
-                user.setAuthStatus(AuthStatus.OTP_REQUIRED);
-                user.setFailedOtpAttempts(0);
-                user.setOtpCooldownUntil(null);
-
-                loginOtpService.ensureOtpSent(user, ip, userAgent, true);
-
-                securityAuditService.log(
-                        user.getId(),
-                        SecurityEventType.OTP_REQUIRED,
-                        ip,
-                        userAgent,
-                        "Triggered after 5 failed attempts"
-                );
-
-                throw new OtpRequiredException();
+            if (!rateLimiter.tryAcquire("otp:challenge:user:" + user.getId(), limits.getOtpChallengesPerUserPerHour(),
+                    java.time.Duration.ofHours(1))) {
+                throw AuthErrors.tooManyRequests();
             }
-
-            throw new InvalidCredentialsException();
+            OtpChallengeService.Challenge challenge = otpChallengeService.issue(user, client);
+            count("otp_required");
+            throw AuthErrors.otpRequired(challenge.challengeId(), challenge.expiresInSeconds());
         }
 
-        // ================= EMAIL VERIFIED =================
-        if (user.getProvider() == User.AuthProvider.LOCAL &&
-                !user.isEmailVerified()) {
-
-            loginBruteForceService.onFailed(ip, request.getEmail());
-
-            securityAuditService.log(
-                    user.getId(),
-                    SecurityEventType.LOGIN_FAILED,
-                    ip,
-                    userAgent,
-                    "Email not verified"
-            );
-
-            throw new EmailNotVerifiedException();
-        }
-
-        // ================= SUCCESS =================
-        loginBruteForceService.onSuccess(ip, request.getEmail());
-        accountLockService.onLoginSuccess(user);
-
-        user.setFailedPasswordAttempts(0);
-
-        securityAuditService.log(
-                user.getId(),
-                SecurityEventType.LOGIN_SUCCESS,
-                ip,
-                userAgent,
-                null
-        );
-
-        String accessToken = jwtProvider.generateAccessToken(user.getEmail());
-        String refreshTokenRaw = issueRefreshToken(user);
-
-        return new AuthResponse(accessToken, refreshTokenRaw);
+        loginAttemptService.recordSuccess(user.getId());
+        auditService.log(user.getId(), SecurityEventType.LOGIN_SUCCESS, client, null);
+        count("success");
+        return issueTokens(user, client);
     }
 
-    // =========================================================
-    // VERIFY OTP
-    // =========================================================
-
-    @Transactional
-    public AuthResponse verifyOtp(OtpVerifyRequest request,
-                                  String ip,
-                                  String userAgent) {
-
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(InvalidOtpException::new);
-
-        if (user.getAuthStatus() != AuthStatus.OTP_REQUIRED) {
-            throw new OtpNotRequiredException();
+    public AuthResponse verifyOtp(String rawEmail, String challengeId, String otp, ClientInfo client) {
+        String email = normalize(rawEmail);
+        if (!rateLimiter.tryAcquire("otp:verify:" + challengeId, properties.getRateLimit().getOtpVerifyPerChallenge(),
+                properties.getOtp().getTtl())) {
+            throw AuthErrors.tooManyRequests();
         }
+        OtpChallengeService.VerifyOutcome outcome = otpChallengeService.verify(challengeId, email, otp, client);
+        return switch (outcome.status()) {
+            case SUCCESS -> issueTokens(outcome.user(), client);
+            case COOLDOWN -> throw AuthErrors.otpCooldown();
+            case WRONG_CODE, INVALID -> throw AuthErrors.invalidOtp();
+        };
+    }
 
-        if (user.getOtpCooldownUntil() != null &&
-                Instant.now().isBefore(user.getOtpCooldownUntil())) {
-            throw new OtpCooldownException();
+    public void resendOtp(String rawEmail, String challengeId, ClientInfo client) {
+        OtpChallengeService.ResendStatus status = otpChallengeService.resend(challengeId, normalize(rawEmail), client);
+        switch (status) {
+            case SENT -> { }
+            case TOO_SOON -> throw AuthErrors.otpResendTooSoon();
+            case INVALID -> throw AuthErrors.invalidOtp();
         }
+    }
 
-        boolean ok = loginOtpService.verifyOtp(user, request.getOtp());
-
-        if (!ok) {
-
-            securityAuditService.log(
-                    user.getId(),
-                    SecurityEventType.OTP_FAILED,
-                    ip,
-                    userAgent,
-                    null
-            );
-
-            int failed = user.getFailedOtpAttempts() + 1;
-            user.setFailedOtpAttempts(failed);
-
-            if (failed >= MAX_FAILED_OTP) {
-
-                user.setOtpCooldownUntil(
-                        Instant.now().plus(Duration.ofMinutes(OTP_COOLDOWN_MINUTES))
-                );
-
-                securityAuditService.log(
-                        user.getId(),
-                        SecurityEventType.ACCOUNT_LOCKED,
-                        ip,
-                        userAgent,
-                        "Too many wrong OTP"
-                );
-
-                throw new OtpCooldownException();
+    public AuthResponse refresh(String rawRefreshToken, ClientInfo client) {
+        RefreshTokenService.Rotation rotation = refreshTokenService.rotate(rawRefreshToken, client);
+        return switch (rotation.status()) {
+            case ROTATED -> {
+                TokenService.IssuedToken access = tokenService.issueAccessToken(rotation.user());
+                yield new AuthResponse(access.value(), rotation.newRawToken(), "Bearer", access.expiresInSeconds());
             }
-
-            throw new InvalidOtpException();
-        }
-
-        // OTP SUCCESS
-        user.setAuthStatus(AuthStatus.NORMAL);
-        user.setFailedPasswordAttempts(0);
-        user.setFailedOtpAttempts(0);
-        user.setOtpCooldownUntil(null);
-
-        securityAuditService.log(
-                user.getId(),
-                SecurityEventType.OTP_SUCCESS,
-                ip,
-                userAgent,
-                null
-        );
-
-        String accessToken = jwtProvider.generateAccessToken(user.getEmail());
-        String refreshTokenRaw = issueRefreshToken(user);
-
-        return new AuthResponse(accessToken, refreshTokenRaw);
+            case ACCOUNT_LOCKED -> throw AuthErrors.accountLocked();
+            case INVALID, EXPIRED, REUSE_DETECTED -> throw AuthErrors.invalidRefreshToken();
+        };
     }
 
-    // =========================================================
-    // RESEND OTP
-    // =========================================================
-
+    /**
+     * Logout of the authenticated user only (the old endpoint accepted any e-mail, AUDIT SEC-03).
+     * Revokes the family of the presented refresh token; with {@code allSessions} revokes every refresh token and
+     * bumps the token version so outstanding access tokens are rejected by the Auth service.
+     */
     @Transactional
-    public void resendOtp(OtpResendRequest request,
-                          String ip,
-                          String userAgent) {
-
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(OtpNotRequiredException::new);
-
-        if (user.getAuthStatus() != AuthStatus.OTP_REQUIRED) {
-            throw new OtpNotRequiredException();
+    public void logout(long userId, String refreshToken, boolean allSessions, ClientInfo client) {
+        if (allSessions) {
+            refreshTokenService.revokeAll(userId, RefreshToken.REASON_LOGOUT_ALL);
+            userRepository.bumpTokenVersion(userId);
+            auditService.log(userId, SecurityEventType.LOGOUT_ALL, client, null);
+        } else {
+            if (refreshToken != null && !refreshToken.isBlank()) {
+                refreshTokenService.revokeOwnFamily(refreshToken, userId);
+            }
+            auditService.log(userId, SecurityEventType.LOGOUT, client, null);
         }
-
-        if (user.getOtpCooldownUntil() != null &&
-                Instant.now().isBefore(user.getOtpCooldownUntil())) {
-            throw new OtpCooldownException();
-        }
-
-        loginOtpService.ensureOtpSent(user, ip, userAgent, false);
     }
 
-    // =========================================================
-    // REFRESH
-    // =========================================================
-
-    public AuthResponse refresh(RefreshRequest request) {
-
-        if (request.getRefreshToken() == null ||
-                request.getRefreshToken().isBlank()) {
-            throw new InvalidRefreshTokenException();
-        }
-
-        String tokenHash = TokenHash.sha256Hex(request.getRefreshToken());
-
-        RefreshToken stored = refreshTokenRepository.findByTokenHash(tokenHash)
-                .orElseThrow(InvalidRefreshTokenException::new);
-
-        if (stored.isRevoked()) {
-            throw new InvalidRefreshTokenException();
-        }
-
-        if (stored.getExpiresAt().isBefore(Instant.now())) {
-            throw new RefreshTokenExpiredException();
-        }
-
-        User user = stored.getUser();
-
-        if (user.isLocked()) {
-            throw new com.hotelbooking.auth.exception.AccountLockedException();
-        }
-
-        stored.setRevoked(true);
-        refreshTokenRepository.save(stored);
-
-        securityAuditService.log(
-                user.getId(),
-                SecurityEventType.REFRESH_ROTATED,
-                null,
-                null,
-                null
-        );
-
-        String newAccessToken = jwtProvider.generateAccessToken(user.getEmail());
-        String newRefreshTokenRaw = issueRefreshToken(user);
-
-        return new AuthResponse(newAccessToken, newRefreshTokenRaw);
+    public AuthResponse issueTokens(User user, ClientInfo client) {
+        TokenService.IssuedToken access = tokenService.issueAccessToken(user);
+        String refresh = refreshTokenService.issue(user, null, client);
+        return new AuthResponse(access.value(), refresh, "Bearer", access.expiresInSeconds());
     }
 
-    // =========================================================
-    // LOGOUT
-    // =========================================================
-
-    @Transactional
-    public void logout(Long userId) {
-
-        refreshTokenRepository.deleteByUser_Id(userId);
-
-        securityAuditService.log(
-                userId,
-                SecurityEventType.LOGOUT,
-                null,
-                null,
-                null
-        );
+    public static String normalize(String email) {
+        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
     }
 
-    // =========================================================
-    // TOKEN HELPERS
-    // =========================================================
-
-    private String issueRefreshToken(User user) {
-
-        String raw = generateSecureToken();
-        String hash = TokenHash.sha256Hex(raw);
-
-        RefreshToken entity = RefreshToken.builder()
-                .tokenHash(hash)
-                .user(user)
-                .expiresAt(Instant.now().plus(REFRESH_DAYS, ChronoUnit.DAYS))
-                .revoked(false)
-                .build();
-
-        refreshTokenRepository.save(entity);
-        return raw;
-    }
-
-    private String generateSecureToken() {
-        byte[] bytes = new byte[64];
-        new SecureRandom().nextBytes(bytes);
-        return Base64.getUrlEncoder()
-                .withoutPadding()
-                .encodeToString(bytes);
+    private void count(String outcome) {
+        meterRegistry.counter("auth.login", "outcome", outcome).increment();
     }
 }

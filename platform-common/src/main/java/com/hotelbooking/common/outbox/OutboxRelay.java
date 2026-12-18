@@ -88,8 +88,15 @@ public class OutboxRelay {
         for (Row row : rows) {
             try {
                 publish(row);
-                jdbcTemplate.update("UPDATE outbox_events SET status = 'SENT', published_at = ?, last_error = NULL WHERE id = ?",
-                        Timestamp.from(Instant.now()), row.id());
+                if (properties.getRedactAfterSend().contains(row.eventType())) {
+                    jdbcTemplate.update("""
+                                    UPDATE outbox_events SET status = 'SENT', published_at = ?, last_error = NULL,
+                                      payload = JSON_OBJECT('redacted', TRUE) WHERE id = ?""",
+                            Timestamp.from(Instant.now()), row.id());
+                } else {
+                    jdbcTemplate.update("UPDATE outbox_events SET status = 'SENT', published_at = ?, last_error = NULL WHERE id = ?",
+                            Timestamp.from(Instant.now()), row.id());
+                }
                 published.increment();
             } catch (Exception ex) {
                 failures.increment();

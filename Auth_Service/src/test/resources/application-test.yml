@@ -1,0 +1,18 @@
+auth:
+  otp:
+    secret: test-otp-secret-0123456789-abcdefghijklmnop
+  service-clients:
+    - client-id: booking-service
+      client-secret: test-booking-client-secret-123456
+      scopes: [ notifications.send ]
+    - client-id: renter-service
+      client-secret: test-renter-client-secret-1234567
+      scopes: [ notifications.send ]
+platform:
+  outbox:
+    # Tests read e-mails (OTP, links) from outbox rows, so the relay must not publish/redact them.
+    enabled: false
+logging:
+  structured:
+    format:
+      console: ""
