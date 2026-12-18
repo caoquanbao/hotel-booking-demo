@@ -81,7 +81,8 @@ Status column is updated as work proceeds (see `PROGRESS.md`): `open` / `fixed` 
 | ARC-06 | P2 | Duplication: `NotificationClient` + 3 notification DTOs ×3, JWT filter/provider ×2, ranking ×2. Package `com.example.demo` / artifact names generic. | — | open |
 | ARC-07 | P2 | Hard-coded `localhost` URLs (frontend/back-end links, service base URLs, payment callback). | `AccountSecurityService`, `application.properties` | fixed (M2–M7: every URL is an environment variable; `localhost` only as local-development defaults; compose sets the service URLs) |
 | ARC-08 | P2 | No Dockerfiles, compose only starts MySQL/Redis/RabbitMQ (no health checks), no CI, no metrics/tracing, logs unstructured. | repo root | fixed+tested (M7: non-root images, full compose with healthchecks and pre-declared topology, Prometheus/Grafana/OTel/Jaeger, CI workflow (not yet run on GitHub), JSON logs; smoke test 18/18) |
-| ARC-09 | P2 | Tests: Booking 0, Auth 1 (context load, needs DB), Renter 3 (2 ranking unit tests + context load), Notification 5. No integration, concurrency or security tests. | baseline, §5 | open |
+| ARC-09 | P2 | Tests: Booking 0, Auth 1 (context load, needs DB), Renter 3 (2 ranking unit tests + context load), Notification 5. No integration, concurrency or security tests. | baseline, §5 | fixed+tested (M2–M8: Auth 23, Booking 31 incl. concurrency A–E, Renter 18, Gateway 5, Notification 35; compose smoke 18 checks, failure injection 16 checks; line coverage Auth 80 %, Booking 84 %, Renter 89 %, Gateway 95 %, Notification 93 %) |
+| ARC-10 | P1 | Hotel search aggregated inventory and booking counts over the whole catalogue on every request (full scan of `room_inventory` for the date range); found in M8 with a 1k-hotel / 100k-booking dataset: 1.6 req/s, p95 14 s at 20 VUs. | `SearchService#search` | fixed+measured (M8: LATERAL aggregates per candidate; 82.5 req/s, p95 401 ms; BENCHMARK.md) | |
 
 ## 5. Baseline (2026-12-18, before any change)
 

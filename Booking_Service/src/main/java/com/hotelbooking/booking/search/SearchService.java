@@ -55,6 +55,9 @@ public class SearchService {
                 .addValue("location", location);
         double budget = req.userBudget() == null ? 0d : req.userBudget();
 
+        // LATERAL derived tables aggregate inventory and bookings only for the room types/hotels that match the location,
+        // using the (room_type_id, stay_date) and (hotel_id, status) indexes. The earlier GROUP BY over the whole
+        // date range scanned every inventory row of every hotel on each search (see BENCHMARK.md).
         List<Candidate> candidates = jdbc.query("""
                 SELECT h.id AS hotel_id, h.name AS hotel_name, h.location, h.latitude, h.longitude,
                        rt.id AS room_type_id, rt.name AS room_type_name, rt.base_price_per_night,
@@ -63,14 +66,14 @@ public class SearchService {
                        COALESCE(hrs.rating, 0) AS rating, COALESCE(bc.booking_count, 0) AS booking_count
                   FROM hotels h
                   JOIN room_types rt ON rt.hotel_id = h.id
-                  LEFT JOIN (SELECT room_type_id, SUM(status = 'OPEN') AS open_nights, MIN(total_rooms - reserved_rooms) AS min_free
-                               FROM room_inventory WHERE stay_date >= :checkIn AND stay_date < :checkOut
-                              GROUP BY room_type_id) inv ON inv.room_type_id = rt.id
+                  LEFT JOIN LATERAL (SELECT SUM(ri.status = 'OPEN') AS open_nights, MIN(ri.total_rooms - ri.reserved_rooms) AS min_free
+                                       FROM room_inventory ri
+                                      WHERE ri.room_type_id = rt.id AND ri.stay_date >= :checkIn AND ri.stay_date < :checkOut) inv ON TRUE
                   LEFT JOIN room_inventory arr ON arr.room_type_id = rt.id AND arr.stay_date = :checkIn
                   LEFT JOIN room_inventory dep ON dep.room_type_id = rt.id AND dep.stay_date = :checkOut
                   LEFT JOIN hotel_rating_summary hrs ON hrs.hotel_id = h.id
-                  LEFT JOIN (SELECT hotel_id, COUNT(*) AS booking_count FROM bookings
-                              WHERE status IN ('CONFIRMED', 'COMPLETED') GROUP BY hotel_id) bc ON bc.hotel_id = h.id
+                  LEFT JOIN LATERAL (SELECT COUNT(*) AS booking_count FROM bookings b
+                                      WHERE b.hotel_id = h.id AND b.status IN ('CONFIRMED', 'COMPLETED')) bc ON TRUE
                  WHERE (:location IS NULL OR h.location LIKE :location)""",
                 params, (rs, i) -> {
                     int openNights = rs.getInt("open_nights");

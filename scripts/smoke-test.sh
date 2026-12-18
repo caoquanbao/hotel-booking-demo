@@ -6,33 +6,7 @@
 # Requires: curl, jq, docker compose. Uses only seeded demo accounts; no real payment, e-mail or Telegram.
 set -euo pipefail
 
-BASE="${BASE_URL:-http://localhost:8000}"
-PASSWORD="${DEV_SEED_PASSWORD:-Demo@12345}"
-COMPOSE="${COMPOSE:-docker compose}"
-pass=0
-trap 'fail "unexpected error at line $LINENO"' ERR
-
-ok()   { pass=$((pass + 1)); printf '  \033[32mok\033[0m  %s\n' "$1"; }
-fail() { printf '  \033[31mFAIL\033[0m %s\n' "$1" >&2; exit 1; }
-day()  { date -u -d "+$1 day" +%F 2>/dev/null || date -u -v+"$1"d +%F; }
-
-# request METHOD PATH [TOKEN] [JSON]  -> sets $status and $body
-request() {
-  local method=$1 path=$2 token=${3:-} data=${4:-} out
-  local args=(-sS -o /tmp/smoke-body -w '%{http_code}' -X "$method" -H 'Accept: application/json')
-  [[ -n $token ]] && args+=(-H "Authorization: Bearer $token")
-  [[ -n $data ]] && args+=(-H 'Content-Type: application/json' --data "$data")
-  out=$(curl "${args[@]}" "$BASE$path") || fail "$method $path: connection failed"
-  status=$out
-  body=$(cat /tmp/smoke-body)
-}
-expect() { [[ $status == "$1" ]] || fail "$2 (HTTP $status: $(echo "$body" | head -c 300))"; ok "$2"; }
-
-login() {
-  request POST /api/auth/login "" "{\"email\":\"$1\",\"password\":\"$PASSWORD\"}"
-  expect 200 "login $1"
-  echo "$body" | jq -er .accessToken
-}
+source "$(dirname "$0")/lib/common.sh"
 
 echo "Smoke test against $BASE"
 
@@ -49,9 +23,9 @@ CHECK_IN=$(day 20); CHECK_OUT=$(day 22)
 request POST /api/customer/hotels/search "" \
   "{\"location\":\"Hanoi\",\"checkIn\":\"$CHECK_IN\",\"checkOut\":\"$CHECK_OUT\",\"rooms\":1,\"guestCount\":2}"
 expect 200 "search Hanoi"
-echo "$body" | jq -e '[.. | objects | select(has("hotelId")) | .hotelId] | index(1) != null' >/dev/null \
-  || fail "search result contains hotel 1"
-ok "search result contains seeded hotel 1"
+echo "$body" | jq -e '[.. | objects | select(has("hotelId"))] | length > 0 and all(.location | test("Hanoi"))' >/dev/null \
+  || fail "search returns Hanoi hotels only ($(echo "$body" | head -c 300))"
+ok "search returns hotels, all in Hanoi"
 
 request POST /api/customer/bookings "$USER_TOKEN" \
   "{\"hotelId\":1,\"roomTypeId\":1,\"checkIn\":\"$CHECK_IN\",\"checkOut\":\"$CHECK_OUT\",\"rooms\":1,\"guestCount\":2,\"paymentMethod\":\"VNPAY\"}"

@@ -14,8 +14,8 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 | M5 Messaging & Notification | done | M5 commit | RabbitMQ consumer, Redis idempotency, retry queue + DLQ, JWKS service auth, escaped templates, 35 tests |
 | M6 API Gateway | done | M6 commit | Spring Cloud Gateway 5: routes, edge JWT, Redis rate limits, CORS/headers, 5 tests |
 | M7 Docker / CI / observability | done | M7 commit | images, compose (db user per service, pre-declared topology), Prometheus/Grafana/OTel/Jaeger, CI, runbooks, 18-check smoke test |
-| M8 Tests & benchmark | next | — | |
-| M9 Docs | not started | — | |
+| M8 Tests & benchmark | done | M8 commit | failure injection (16 checks), k6 search + contention, search query fix (~50× throughput), coverage |
+| M9 Docs | next | — | |
 | M10 Final review | not started | — | |
 
 ## M0 — what was done
@@ -89,6 +89,33 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
   verified stay + duplicate-text penalty, `auth.user.registered` consumer idempotency, poison message → DLQ,
   VNPay/MoMo HMAC against vectors computed independently in Python, prod guard, pricing rules, dev profile boot + seed.
 * Not tested: real VNPay/MoMo endpoints (no merchant credentials).
+
+## M8 — what was done
+
+* GitHub Actions: the M7 workflow ran on the backup-branch push and passed all three jobs (Java tests, Notification
+  tests + audit, image build + full-stack smoke test). The compose job now also runs failure injection.
+* `scripts/failure-injection.sh` (shared helpers in `scripts/lib/common.sh`, also used by the smoke test): stops one
+  dependency at a time on the compose stack, books and pays through the gateway, restarts it and checks nothing was
+  lost. Local run: 16/16 checks in ~60 s.
+  * RabbitMQ down: booking and payment commit, 4 events wait in `booking_db.outbox_events`; after restart the outbox
+    drains, Renter shows the owner notification, notification requests are delivered.
+  * Notification down: payment unaffected, 2 requests wait in `notification.requests`, drained after restart.
+  * Renter down: `booking.confirmed` waits in `renter.booking-events`, owner notification appears after restart.
+  * Redis down: login works (Auth's in-memory fallback limiter), search works (gateway limiter fails open), booking
+    and payment work; Notification's Redis client reconnected and delivered after Redis returned.
+  * No message dead-lettered in any scenario.
+* Concurrency: `Booking_Service` `ConcurrencyTest` already covers scenarios A–E (last-room race, duplicate callbacks,
+  concurrent cancels, cancel vs payment, expiry vs payment, idempotent retries). Under k6 load: 200 attempts / 50 VUs
+  on a night with 10 free rooms → exactly 10 bookings, 190 × 409, `reserved_rooms = 10`.
+* Benchmark (`bench/seed-dataset.sql`, `bench/k6/*.js`, results in BENCHMARK.md): search against 1k hotels / 10k room
+  types / 600k inventory rows / 100k bookings was 1.6 req/s, p95 14 s at 20 VUs. Cause: inventory and booking
+  aggregates computed over the whole catalogue on every request. Fixed with `LATERAL` aggregates per candidate
+  (same results; Booking tests 31/31 pass): 82.5 req/s, p95 401 ms. AUDIT ARC-10.
+* Coverage (JaCoCo from `mvn verify`, jest `npm run test:coverage`), line / branch: Auth 80.3 % / 58.7 %, Booking
+  83.8 % / 59.1 %, Renter 89.2 % / 70.2 %, Gateway 95.4 % / 66.7 %, Notification 93.1 % / 77.7 %. `platform-common` has
+  no tests of its own; it is exercised only through the services and not counted in a module report.
+* Not done in M8: payment-callback and auction benchmarks, larger datasets, a single automated test that spans Java
+  and Node in one JVM/jest run (covered instead by the compose smoke test and failure injection).
 
 ## M7 — what was done
 
@@ -239,6 +266,6 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 
 ## Next step
 
-M8: cross-service E2E (Java outbox → RabbitMQ → Node consumer in one test run), concurrency scenarios A–E reviewed
-against the task list, failure injection (RabbitMQ/Redis/Notification down during booking and payment), JaCoCo
-coverage report, k6 scripts (search, booking contention) with honest results in BENCHMARK.md.
+M9: root README (architecture overview, quick start, demo walkthrough with the seeded accounts), Mermaid diagrams
+(services/topology, booking + payment sequence, event flow), docs/INTERVIEW_GUIDE.md, ADR index review; then M10
+FINAL_REPORT.md (acceptance criteria one by one, what is verified, what remains; no production-ready claim).
