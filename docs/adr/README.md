@@ -11,6 +11,7 @@ Format: Context · Problem · Considered alternatives · Decision · Trade-offs 
 | [0005](0005-ads-wallet-and-auction.md) | Ads: database wallet with ledger, server-side GSP auction, single-use impressions | Accepted |
 | [0006](0006-payouts-and-partner-verification.md) | Partner payouts from a booking read model; encrypted partner verification | Accepted |
 | [0007](0007-messaging-outbox-and-idempotent-consumers.md) | Messaging: transactional outbox, RabbitMQ topology, idempotent consumers, choreography | Accepted |
+| [0008](0008-api-gateway.md) | Spring Cloud Gateway as the single public entry point | Accepted |
 
 Further ADRs are added as milestones land (inventory concurrency, booking state machine, payment idempotency,
 outbox, RabbitMQ semantics, saga decision, wallet source of truth, JWT strategy, gateway, caching, ranking,

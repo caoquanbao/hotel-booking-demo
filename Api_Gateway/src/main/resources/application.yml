@@ -1,0 +1,152 @@
+spring:
+  application:
+    name: api-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 500ms
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 2000
+            response-timeout: 15s
+          default-filters:
+            - name: RequestSize
+              args:
+                maxSize: 1MB
+            - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
+          routes:
+            # ---------------------------------------------------------------- Auth (8080)
+            - id: auth-sensitive
+              order: 0
+              uri: ${AUTH_SERVICE_URL:http://localhost:8080}
+              predicates:
+                - Path=/api/auth/login,/api/auth/register,/api/auth/verify-otp,/api/auth/resend-otp,/api/auth/forgot-password,/api/auth/reset-password,/api/auth/oauth2/token,/api/auth/oauth2/exchange
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@ipKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_AUTH_PER_SECOND:1}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_AUTH_BURST:10}
+            - id: auth
+              order: 10
+              uri: ${AUTH_SERVICE_URL:http://localhost:8080}
+              predicates:
+                - Path=/api/auth/**,/api/users/**,/.well-known/jwks.json,/oauth2/**,/login/oauth2/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@ipKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_DEFAULT_PER_SECOND:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_DEFAULT_BURST:40}
+            # ---------------------------------------------------------------- Booking (8081)
+            - id: booking-search
+              order: 0
+              uri: ${BOOKING_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/customer/hotels/search
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@ipKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_SEARCH_PER_SECOND:10}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_SEARCH_BURST:20}
+            # payment provider IPNs: never rate limited (a dropped IPN delays a confirmation); verified by signature
+            - id: booking-payments
+              order: 0
+              uri: ${BOOKING_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/payments/**
+            - id: booking
+              order: 10
+              uri: ${BOOKING_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/customer/**,/api/mock-payments/**,/api/v1/partners/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@ipKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_DEFAULT_PER_SECOND:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_DEFAULT_BURST:40}
+            # ---------------------------------------------------------------- Renter (8082)
+            - id: renter-ads-public
+              order: 0
+              uri: ${RENTER_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/ads/auction/run,/ads/click
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@ipKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_ADS_PER_SECOND:10}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_ADS_BURST:20}
+            - id: renter
+              order: 10
+              uri: ${RENTER_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/ads/**,/renter/**,/api/admin/payouts/**,/api/admin/renter-verifications/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@ipKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_DEFAULT_PER_SECOND:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_DEFAULT_BURST:40}
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: ${GATEWAY_PORT:8000}
+  shutdown: graceful
+
+gateway:
+  cors-allowed-origins: ${GATEWAY_CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  jwt:
+    jwk-set-uri: ${AUTH_JWKS_URI:http://localhost:8080/.well-known/jwks.json}
+    issuer: ${JWT_ISSUER:hotel-booking-auth}
+
+management:
+  server:
+    # metrics/health on a separate port that is not published outside the private network
+    port: ${GATEWAY_MANAGEMENT_PORT:8001}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,gateway
+  endpoint:
+    gateway:
+      access: read-only
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  observations:
+    key-values:
+      application: api-gateway
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:logstash}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:}

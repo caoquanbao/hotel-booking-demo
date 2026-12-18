@@ -12,8 +12,8 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 | M3 Booking correctness | done | M3 commit | booking_db, inventory, payments, partner sync, search, reviews, 31 tests |
 | M4 Renter / wallet / ads / payout | done | M4 commit | renter_db, read models, wallet ledger, GSP auction, payouts, encrypted KYC, 18 tests |
 | M5 Messaging & Notification | done | M5 commit | RabbitMQ consumer, Redis idempotency, retry queue + DLQ, JWKS service auth, escaped templates, 35 tests |
-| M6 API Gateway | next | — | |
-| M7 Docker / CI / observability | not started | — | |
+| M6 API Gateway | done | M6 commit | Spring Cloud Gateway 5: routes, edge JWT, Redis rate limits, CORS/headers, 5 tests |
+| M7 Docker / CI / observability | next | — | |
 | M8 Tests & benchmark | not started | — | |
 | M9 Docs | not started | — | |
 | M10 Final review | not started | — | |
@@ -89,6 +89,18 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
   verified stay + duplicate-text penalty, `auth.user.registered` consumer idempotency, poison message → DLQ,
   VNPay/MoMo HMAC against vectors computed independently in Python, prod guard, pricing rules, dev profile boot + seed.
 * Not tested: real VNPay/MoMo endpoints (no merchant credentials).
+
+## M6 — what was done
+
+* New module `Api_Gateway` (Spring Cloud 2025.1.1 / Gateway 5.0.1, WebFlux, port 8000; management port 8001). Route table,
+  edge JWT rules, rate limits and header handling: ADR-0008.
+* Tests: `mvn -B -pl Api_Gateway test` → 5 tests, 0 failures (stub downstream servers that echo what they receive,
+  Redis via Testcontainers): routing per service and nothing else reachable (service actuators, Notification API,
+  removed internal endpoint → 404); protected paths without/with malformed/expired/wrong-audience tokens → 401, forged
+  token on a public path → 401, valid token forwarded unchanged, partner service token accepted; correlation id
+  generated/kept/sanitised and returned; spoofed `X-Forwarded-For`/`X-Real-IP`/`Forwarded` replaced by the real peer;
+  login limited to the configured burst then 429 while other groups keep their budget and IPNs are never limited; CORS
+  allow-list (foreign origin → 403) and security headers.
 
 ## M5 — what was done
 
@@ -190,6 +202,7 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 
 ## Next step
 
-M6 API Gateway (Spring Cloud Gateway): single public entry on port 8000, routes to Auth/Booking/Renter, JWT check at
-the edge plus services keep their own checks, Redis rate limiting (login, OTP, search, auction/click), correlation id,
-CORS and security headers. Then M7 compose with RabbitMQ definitions that pre-declare every consumer queue.
+M7: Dockerfiles (multi-stage, non-root), docker-compose with mysql (one schema + user per service), redis, rabbitmq
+(definitions pre-declaring every consumer queue), the five services and gateway (only 8000 published), healthchecks,
+Prometheus + Grafana + OTel collector, GitHub Actions CI (Maven verify with Testcontainers, npm test, image build),
+runbooks.
