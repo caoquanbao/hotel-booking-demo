@@ -17,6 +17,7 @@ Last updated: 2026-12-19. Branch `refactor/production-grade` (backup push target
 | M8 Tests & benchmark | done | M8 commit | failure injection (16 checks), k6 search + contention, search query fix (~50× throughput), coverage |
 | M9 Docs | done | M9 commit | README, docs/diagrams.md, ARCHITECTURE §2 rewritten to match code, INTERVIEW_GUIDE, refund alert gap fixed |
 | M10 Final review | done | M10 commit | full regression green; FINAL_REPORT.md with the 25 criteria and production gaps |
+| M12 Advanced tests | done | M12 commit | 1,000 vs 10 rooms, multi-night, one night short, 120 mixed callbacks (JUnit); crash/restart/poison/2-instance script 23/23; gateway DNS bug fixed |
 | M11 Owner decisions: daily budget + refund policy | done | M11 commit | per-day spend rows (ADR-0012), configurable demo refund policy + refunds audit table (ADR-0011); Booking 42, Renter 21 tests |
 
 ## M0 — what was done
@@ -90,6 +91,27 @@ Last updated: 2026-12-19. Branch `refactor/production-grade` (backup push target
   verified stay + duplicate-text penalty, `auth.user.registered` consumer idempotency, poison message → DLQ,
   VNPay/MoMo HMAC against vectors computed independently in Python, prod guard, pricing rules, dev profile boot + seed.
 * Not tested: real VNPay/MoMo endpoints (no merchant credentials).
+
+## M12 — what was done
+
+Owner's final-acceptance list (2026-12-19), scenarios not covered before:
+* `AdvancedConcurrencyTest` (Booking, real HTTP + MySQL): 1,000 concurrent requests for 10 rooms → exactly 10 × 200,
+  990 × 409, no 5xx, reserved = 10 on both nights (≈5 s); 60 overlapping 3-room / 4-night requests → every night equals
+  the sum of the bookings covering it and stays ≤ total; a range with one short night or a missing inventory row
+  reserves nothing, 20 racers over the short night → 1 winner; 100 success + 20 failure callbacks racing → exactly one
+  decides, the other outcome is DUPLICATE or a full refund, 120 callbacks audited.
+* Already covered and re-run: concurrent refunds (M11), concurrent clicks / daily reset (M11), concurrent payout runs
+  (`ReadModelAndPayoutTest`, 4 parallel runs), Notification retry → DLQ and poison → DLQ (jest + Testcontainers).
+* `scripts/resilience-test.sh` (new, also in CI) against the compose stack: R1 MySQL restart (gateway 504 while down,
+  no half-written booking, services recover without restart), R2 Booking SIGKILL with RabbitMQ down (outbox drains
+  after restart, Renter receives the confirmation once, an overdue hold is expired by the restarted job and releases its
+  room once), R3 Renter SIGKILL (queued events consumed after restart; an event re-published twice is ignored),
+  R4 poison messages to the Renter and Notification DLQs while valid traffic continues, R5 two Renter instances
+  (20 clicks spread over both: spend 9,000 = daily budget, ledger = spend, balance = total − spend; spentToday survives a
+  restart of both). Result: 23/23. `failure-injection.sh` 16/16 and `smoke-test.sh` 18/18 on the same stack.
+* **Bug found and fixed (AUDIT ARC-12):** the gateway kept a stale upstream IP for up to 10 min after a container
+  restart (Reactor Netty DNS cache, Docker TTL 600 s). `UpstreamHttpClientConfig` caps it at 5 s.
+* Flyway V2 migrations (Booking refunds, Renter daily spend) applied in place to the running stack's existing data.
 
 ## M11 — what was done
 

@@ -50,6 +50,7 @@ mvn -B -DskipTests package                          # images package these jars
 docker compose up -d --build --wait                 # the gateway is the only published port: http://localhost:8000
 ./scripts/smoke-test.sh                             # 18 end-to-end checks through the gateway
 ./scripts/failure-injection.sh                      # stops RabbitMQ / Notification / Renter / Redis one at a time
+./scripts/resilience-test.sh                        # MySQL restart, SIGKILL crashes, duplicate/poison events, 2 Renter instances
 ```
 
 Add `--profile observability` (and set `TRACING_EXPORT_ENABLED=true` in `.env`) to get:
@@ -115,6 +116,7 @@ OpenAPI for each service is at `/v3/api-docs` on the service; it is not routed t
 | Concurrency scenarios A–E (last room, duplicate callbacks, cancel races, expiry vs payment, idempotent retry) | `Booking_Service` `ConcurrencyTest` | pass |
 | Full-stack smoke through the gateway | `scripts/smoke-test.sh` | 18/18 |
 | Failure injection (RabbitMQ, Notification, Renter, Redis down) | `scripts/failure-injection.sh` | 16/16, nothing lost or dead-lettered |
+| Resilience (MySQL restart, SIGKILL, duplicate/poison events, 2 Renter instances) | `scripts/resilience-test.sh` | 23/23 |
 | Line coverage | JaCoCo / jest | Auth 80 %, Booking 84 %, Renter 89 %, Gateway 95 %, Notification 93 % |
 | Search load, 1k hotels / 100k bookings | k6, [BENCHMARK.md](BENCHMARK.md) | 82.5 req/s, p95 401 ms (was 1.6 req/s, p95 14 s before the query fix) |
 | Contention: 200 attempts for 10 free rooms | k6 | exactly 10 bookings, inventory 10/10 |
