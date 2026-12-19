@@ -1,0 +1,45 @@
+hotel-booking-renter-1 27.53% 529.6MiB / 15.71GiB
+hotel-booking-booking-1 0.39% 1.33GiB / 15.71GiB
+hotel-booking-auth-1 0.50% 464.3MiB / 15.71GiB
+hotel-booking-mysql-1 325.33% 778.2MiB / 15.71GiB
+--
+hotel-booking-renter-1 28.66% 530MiB / 15.71GiB
+hotel-booking-booking-1 0.45% 1.331GiB / 15.71GiB
+hotel-booking-auth-1 0.49% 463.8MiB / 15.71GiB
+hotel-booking-mysql-1 358.09% 778.5MiB / 15.71GiB
+--
+hotel-booking-renter-1 25.18% 530MiB / 15.71GiB
+hotel-booking-booking-1 0.45% 1.33GiB / 15.71GiB
+hotel-booking-auth-1 0.50% 464.2MiB / 15.71GiB
+hotel-booking-mysql-1 303.74% 778.2MiB / 15.71GiB
+--
+hotel-booking-renter-1 26.37% 529.7MiB / 15.71GiB
+hotel-booking-booking-1 0.36% 1.331GiB / 15.71GiB
+hotel-booking-auth-1 0.42% 464MiB / 15.71GiB
+hotel-booking-mysql-1 367.26% 778.1MiB / 15.71GiB
+--
+hotel-booking-renter-1 27.47% 529.5MiB / 15.71GiB
+hotel-booking-booking-1 0.31% 1.331GiB / 15.71GiB
+hotel-booking-auth-1 0.43% 464MiB / 15.71GiB
+hotel-booking-mysql-1 366.74% 778.6MiB / 15.71GiB
+--
+hotel-booking-renter-1 24.83% 530.1MiB / 15.71GiB
+hotel-booking-booking-1 0.38% 1.33GiB / 15.71GiB
+hotel-booking-auth-1 3.42% 464.1MiB / 15.71GiB
+hotel-booking-mysql-1 361.74% 778.4MiB / 15.71GiB
+--
+hotel-booking-renter-1 27.29% 529.8MiB / 15.71GiB
+hotel-booking-booking-1 0.37% 1.331GiB / 15.71GiB
+hotel-booking-auth-1 2.97% 464.3MiB / 15.71GiB
+hotel-booking-mysql-1 365.07% 778.2MiB / 15.71GiB
+--
+hotel-booking-renter-1 25.55% 529.8MiB / 15.71GiB
+hotel-booking-booking-1 0.34% 1.33GiB / 15.71GiB
+hotel-booking-auth-1 2.13% 464.1MiB / 15.71GiB
+hotel-booking-mysql-1 353.86% 778.5MiB / 15.71GiB
+--
+hotel-booking-renter-1 26.58% 530.1MiB / 15.71GiB
+hotel-booking-booking-1 2.35% 1.331GiB / 15.71GiB
+hotel-booking-auth-1 0.42% 464.1MiB / 15.71GiB
+hotel-booking-mysql-1 307.67% 778.5MiB / 15.71GiB
+--

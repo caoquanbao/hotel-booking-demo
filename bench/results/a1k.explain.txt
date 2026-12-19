@@ -1,0 +1,15 @@
+*************************** 1. row ***************************
+EXPLAIN: -> Filter: ((c.daily_budget - coalesce(d.spent,0)) >= 1000)  (cost=67.3 rows=668) (actual time=0.454..5.96 rows=202 loops=1)
+    -> Left hash join (d.campaign_id = w.campaign_id)  (cost=67.3 rows=668) (actual time=0.443..5.91 rows=204 loops=1)
+        -> Nested loop inner join  (cost=515 rows=223) (actual time=0.0531..5.49 rows=204 loops=1)
+            -> Nested loop inner join  (cost=437 rows=223) (actual time=0.0452..3.04 rows=2004 loops=1)
+                -> Filter: (w.balance >= 1000.00)  (cost=203 rows=668) (actual time=0.0295..0.537 rows=2004 loops=1)
+                    -> Table scan on w  (cost=203 rows=2004) (actual time=0.0264..0.307 rows=2004 loops=1)
+                -> Filter: ((c.`status` = 'ACTIVE') and (c.start_time <= <cache>(now(3))) and (c.end_time >= <cache>(now(3))))  (cost=0.25 rows=0.333) (actual time=0.00104..0.00111 rows=1 loops=2004)
+                    -> Single-row index lookup on c using PRIMARY (id=w.campaign_id)  (cost=0.25 rows=1) (actual time=811e-6..836e-6 rows=1 loops=2004)
+            -> Filter: (lower(h.location) = 'hanoi')  (cost=0.25 rows=1) (actual time=0.00111..0.00112 rows=0.102 loops=2004)
+                -> Single-row index lookup on h using PRIMARY (hotel_id=c.hotel_id)  (cost=0.25 rows=1) (actual time=744e-6..771e-6 rows=1 loops=2004)
+        -> Hash
+            -> Filter: (d.spend_date = <cache>(curdate()))  (cost=0.00359 rows=3) (actual time=0.00884..0.0116 rows=3 loops=1)
+                -> Table scan on d  (cost=0.00359 rows=3) (actual time=0.00487..0.00744 rows=3 loops=1)
+

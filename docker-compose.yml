@@ -50,7 +50,8 @@ services:
       BOOKING_DB_PASSWORD: ${BOOKING_DB_PASSWORD:?set BOOKING_DB_PASSWORD in .env}
       RENTER_DB_PASSWORD: ${RENTER_DB_PASSWORD:?set RENTER_DB_PASSWORD in .env}
       TZ: UTC
-    command: [ "--default-time-zone=+00:00" ]
+    # InnoDB's default buffer pool (128 MB) is far smaller than the benchmark dataset (~1.1 GB); BENCHMARK.md §4
+    command: [ "--default-time-zone=+00:00", "--innodb-buffer-pool-size=${MYSQL_BUFFER_POOL_SIZE:-1G}" ]
     volumes:
       - mysql-data:/var/lib/mysql
       - ./infra/mysql/init:/docker-entrypoint-initdb.d:ro

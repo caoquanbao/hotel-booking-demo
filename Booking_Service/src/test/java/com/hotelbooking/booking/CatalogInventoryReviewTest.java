@@ -112,6 +112,10 @@ class CatalogInventoryReviewTest extends IntegrationTestBase {
         post("/api/v1/partners/inventory/sync", syncBody(UUID.randomUUID().toString(), hotel, rt, 3, 3, 5, "CLOSED", null), ownerToken);
         post("/api/v1/partners/inventory/sync", syncBody(UUID.randomUUID().toString(), hotel, rt, 6, 6, 5, "OPEN",
                 Map.of("min_stay", 3, "closed_to_arrival", false)), ownerToken);
+        post("/api/v1/partners/inventory/sync", syncBody(UUID.randomUUID().toString(), hotel, rt, 10, 10, 5, "OPEN",
+                Map.of("closed_to_departure", true)), ownerToken);
+        post("/api/v1/partners/inventory/sync", syncBody(UUID.randomUUID().toString(), hotel, rt, 1, 1, 5, "OPEN",
+                Map.of("max_stay", 1)), ownerToken);
         String token = userToken(newUserId());
 
         assertThat(post("/api/customer/bookings", bookingBody(hotel, rt, 2, 2, 1, "VNPAY"), token).status()).as("night 3 closed").isEqualTo(409);
@@ -122,6 +126,13 @@ class CatalogInventoryReviewTest extends IntegrationTestBase {
         assertThat(closed.get(0).get("available").asBoolean()).isFalse();
         JsonNode open = search("Restricted City", 4, 2, 1);
         assertThat(open.get(0).get("available").asBoolean()).isTrue();
+        assertThat(search("Restricted City", 6, 2, 1).get(0).get("available").asBoolean()).as("min stay 3 on arrival").isFalse();
+        assertThat(search("Restricted City", 6, 3, 1).get(0).get("available").asBoolean()).isTrue();
+        assertThat(search("Restricted City", 8, 2, 1).get(0).get("available").asBoolean()).as("departure closed on day 10").isFalse();
+        assertThat(search("Restricted City", 8, 1, 1).get(0).get("available").asBoolean()).isTrue();
+        assertThat(search("Restricted City", 1, 2, 1).get(0).get("available").asBoolean()).as("max stay 1 on arrival").isFalse();
+        assertThat(search("Restricted City", 1, 1, 1).get(0).get("available").asBoolean()).isTrue();
+        assertThat(search("Restricted City", 10, 2, 1).get(0).get("available").asBoolean()).as("night 11 has no inventory").isFalse();
     }
 
     // ---------------------------------------------------------------- search

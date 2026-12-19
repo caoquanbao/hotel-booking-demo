@@ -57,20 +57,25 @@ public class SearchService {
 
         // LATERAL derived tables aggregate inventory and bookings only for the room types/hotels that match the location,
         // using the (room_type_id, stay_date) and (hotel_id, status) indexes. The earlier GROUP BY over the whole
-        // date range scanned every inventory row of every hotel on each search (see BENCHMARK.md).
+        // date range scanned every inventory row of every hotel on each search (see BENCHMARK.md). One range read over
+        // [checkIn, checkOut] per room type yields the nights, the arrival restrictions (checkIn row) and the departure
+        // closure (checkOut row); separate point lookups for arrival/departure cost two more index probes per room type.
         List<Candidate> candidates = jdbc.query("""
                 SELECT h.id AS hotel_id, h.name AS hotel_name, h.location, h.latitude, h.longitude,
                        rt.id AS room_type_id, rt.name AS room_type_name, rt.base_price_per_night,
                        COALESCE(inv.open_nights, 0) AS open_nights, inv.min_free,
-                       arr.closed_to_arrival, arr.min_stay, arr.max_stay, dep.closed_to_departure,
+                       inv.closed_to_arrival, inv.min_stay, inv.max_stay, inv.closed_to_departure,
                        COALESCE(hrs.rating, 0) AS rating, COALESCE(bc.booking_count, 0) AS booking_count
                   FROM hotels h
                   JOIN room_types rt ON rt.hotel_id = h.id
-                  LEFT JOIN LATERAL (SELECT SUM(ri.status = 'OPEN') AS open_nights, MIN(ri.total_rooms - ri.reserved_rooms) AS min_free
+                  LEFT JOIN LATERAL (SELECT SUM(ri.stay_date < :checkOut AND ri.status = 'OPEN') AS open_nights,
+                                            MIN(CASE WHEN ri.stay_date < :checkOut THEN ri.total_rooms - ri.reserved_rooms END) AS min_free,
+                                            MAX(CASE WHEN ri.stay_date = :checkIn THEN ri.closed_to_arrival END) AS closed_to_arrival,
+                                            MAX(CASE WHEN ri.stay_date = :checkIn THEN ri.min_stay END) AS min_stay,
+                                            MAX(CASE WHEN ri.stay_date = :checkIn THEN ri.max_stay END) AS max_stay,
+                                            MAX(CASE WHEN ri.stay_date = :checkOut THEN ri.closed_to_departure END) AS closed_to_departure
                                        FROM room_inventory ri
-                                      WHERE ri.room_type_id = rt.id AND ri.stay_date >= :checkIn AND ri.stay_date < :checkOut) inv ON TRUE
-                  LEFT JOIN room_inventory arr ON arr.room_type_id = rt.id AND arr.stay_date = :checkIn
-                  LEFT JOIN room_inventory dep ON dep.room_type_id = rt.id AND dep.stay_date = :checkOut
+                                      WHERE ri.room_type_id = rt.id AND ri.stay_date >= :checkIn AND ri.stay_date <= :checkOut) inv ON TRUE
                   LEFT JOIN hotel_rating_summary hrs ON hrs.hotel_id = h.id
                   LEFT JOIN LATERAL (SELECT COUNT(*) AS booking_count FROM bookings b
                                       WHERE b.hotel_id = h.id AND b.status IN ('CONFIRMED', 'COMPLETED')) bc ON TRUE

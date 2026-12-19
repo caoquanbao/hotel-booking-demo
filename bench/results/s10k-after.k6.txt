@@ -1,0 +1,232 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: -
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 20 max VUs, 1m30s max duration (incl. graceful stop):
+              * search: 20 looping VUs for 1m0s (gracefulStop: 30s)
+
+
+running (0m01.0s), 20/20 VUs, 5 complete and 0 interrupted iterations
+search   [   2% ] 20 VUs  0m01.0s/1m0s
+
+running (0m02.0s), 20/20 VUs, 22 complete and 0 interrupted iterations
+search   [   3% ] 20 VUs  0m02.0s/1m0s
+
+running (0m03.0s), 20/20 VUs, 43 complete and 0 interrupted iterations
+search   [   5% ] 20 VUs  0m03.0s/1m0s
+
+running (0m04.0s), 20/20 VUs, 62 complete and 0 interrupted iterations
+search   [   7% ] 20 VUs  0m04.0s/1m0s
+
+running (0m05.0s), 20/20 VUs, 79 complete and 0 interrupted iterations
+search   [   8% ] 20 VUs  0m05.0s/1m0s
+
+running (0m06.0s), 20/20 VUs, 97 complete and 0 interrupted iterations
+search   [  10% ] 20 VUs  0m06.0s/1m0s
+
+running (0m07.0s), 20/20 VUs, 112 complete and 0 interrupted iterations
+search   [  12% ] 20 VUs  0m07.0s/1m0s
+
+running (0m08.0s), 20/20 VUs, 128 complete and 0 interrupted iterations
+search   [  13% ] 20 VUs  0m08.0s/1m0s
+
+running (0m09.0s), 20/20 VUs, 144 complete and 0 interrupted iterations
+search   [  15% ] 20 VUs  0m09.0s/1m0s
+
+running (0m10.0s), 20/20 VUs, 161 complete and 0 interrupted iterations
+search   [  17% ] 20 VUs  0m10.0s/1m0s
+
+running (0m11.0s), 20/20 VUs, 182 complete and 0 interrupted iterations
+search   [  18% ] 20 VUs  0m11.0s/1m0s
+
+running (0m12.0s), 20/20 VUs, 198 complete and 0 interrupted iterations
+search   [  20% ] 20 VUs  0m12.0s/1m0s
+
+running (0m13.0s), 20/20 VUs, 218 complete and 0 interrupted iterations
+search   [  22% ] 20 VUs  0m13.0s/1m0s
+
+running (0m14.0s), 20/20 VUs, 237 complete and 0 interrupted iterations
+search   [  23% ] 20 VUs  0m14.0s/1m0s
+
+running (0m15.0s), 20/20 VUs, 253 complete and 0 interrupted iterations
+search   [  25% ] 20 VUs  0m15.0s/1m0s
+
+running (0m16.0s), 20/20 VUs, 273 complete and 0 interrupted iterations
+search   [  27% ] 20 VUs  0m16.0s/1m0s
+
+running (0m17.0s), 20/20 VUs, 291 complete and 0 interrupted iterations
+search   [  28% ] 20 VUs  0m17.0s/1m0s
+
+running (0m18.0s), 20/20 VUs, 306 complete and 0 interrupted iterations
+search   [  30% ] 20 VUs  0m18.0s/1m0s
+
+running (0m19.0s), 20/20 VUs, 326 complete and 0 interrupted iterations
+search   [  32% ] 20 VUs  0m19.0s/1m0s
+
+running (0m20.0s), 20/20 VUs, 345 complete and 0 interrupted iterations
+search   [  33% ] 20 VUs  0m20.0s/1m0s
+
+running (0m21.0s), 20/20 VUs, 364 complete and 0 interrupted iterations
+search   [  35% ] 20 VUs  0m21.0s/1m0s
+
+running (0m22.0s), 20/20 VUs, 382 complete and 0 interrupted iterations
+search   [  37% ] 20 VUs  0m22.0s/1m0s
+
+running (0m23.0s), 20/20 VUs, 399 complete and 0 interrupted iterations
+search   [  38% ] 20 VUs  0m23.0s/1m0s
+
+running (0m24.0s), 20/20 VUs, 419 complete and 0 interrupted iterations
+search   [  40% ] 20 VUs  0m24.0s/1m0s
+
+running (0m25.0s), 20/20 VUs, 438 complete and 0 interrupted iterations
+search   [  42% ] 20 VUs  0m25.0s/1m0s
+
+running (0m26.0s), 20/20 VUs, 456 complete and 0 interrupted iterations
+search   [  43% ] 20 VUs  0m26.0s/1m0s
+
+running (0m27.0s), 20/20 VUs, 474 complete and 0 interrupted iterations
+search   [  45% ] 20 VUs  0m27.0s/1m0s
+
+running (0m28.0s), 20/20 VUs, 494 complete and 0 interrupted iterations
+search   [  47% ] 20 VUs  0m28.0s/1m0s
+
+running (0m29.0s), 20/20 VUs, 505 complete and 0 interrupted iterations
+search   [  48% ] 20 VUs  0m29.0s/1m0s
+
+running (0m30.0s), 20/20 VUs, 524 complete and 0 interrupted iterations
+search   [  50% ] 20 VUs  0m30.0s/1m0s
+
+running (0m31.0s), 20/20 VUs, 545 complete and 0 interrupted iterations
+search   [  52% ] 20 VUs  0m31.0s/1m0s
+
+running (0m32.0s), 20/20 VUs, 563 complete and 0 interrupted iterations
+search   [  53% ] 20 VUs  0m32.0s/1m0s
+
+running (0m33.0s), 20/20 VUs, 576 complete and 0 interrupted iterations
+search   [  55% ] 20 VUs  0m33.0s/1m0s
+
+running (0m34.0s), 20/20 VUs, 598 complete and 0 interrupted iterations
+search   [  57% ] 20 VUs  0m34.0s/1m0s
+
+running (0m35.0s), 20/20 VUs, 616 complete and 0 interrupted iterations
+search   [  58% ] 20 VUs  0m35.0s/1m0s
+
+running (0m36.0s), 20/20 VUs, 632 complete and 0 interrupted iterations
+search   [  60% ] 20 VUs  0m36.0s/1m0s
+
+running (0m37.0s), 20/20 VUs, 651 complete and 0 interrupted iterations
+search   [  62% ] 20 VUs  0m37.0s/1m0s
+
+running (0m38.0s), 20/20 VUs, 670 complete and 0 interrupted iterations
+search   [  63% ] 20 VUs  0m38.0s/1m0s
+
+running (0m39.0s), 20/20 VUs, 689 complete and 0 interrupted iterations
+search   [  65% ] 20 VUs  0m39.0s/1m0s
+
+running (0m40.0s), 20/20 VUs, 705 complete and 0 interrupted iterations
+search   [  67% ] 20 VUs  0m40.0s/1m0s
+
+running (0m41.0s), 20/20 VUs, 724 complete and 0 interrupted iterations
+search   [  68% ] 20 VUs  0m41.0s/1m0s
+
+running (0m42.0s), 20/20 VUs, 738 complete and 0 interrupted iterations
+search   [  70% ] 20 VUs  0m42.0s/1m0s
+
+running (0m43.0s), 20/20 VUs, 757 complete and 0 interrupted iterations
+search   [  72% ] 20 VUs  0m43.0s/1m0s
+
+running (0m44.0s), 20/20 VUs, 776 complete and 0 interrupted iterations
+search   [  73% ] 20 VUs  0m44.0s/1m0s
+
+running (0m45.0s), 20/20 VUs, 795 complete and 0 interrupted iterations
+search   [  75% ] 20 VUs  0m45.0s/1m0s
+
+running (0m46.0s), 20/20 VUs, 814 complete and 0 interrupted iterations
+search   [  77% ] 20 VUs  0m46.0s/1m0s
+
+running (0m47.0s), 20/20 VUs, 832 complete and 0 interrupted iterations
+search   [  78% ] 20 VUs  0m47.0s/1m0s
+
+running (0m48.0s), 20/20 VUs, 851 complete and 0 interrupted iterations
+search   [  80% ] 20 VUs  0m48.0s/1m0s
+
+running (0m49.0s), 20/20 VUs, 866 complete and 0 interrupted iterations
+search   [  82% ] 20 VUs  0m49.0s/1m0s
+
+running (0m50.0s), 20/20 VUs, 882 complete and 0 interrupted iterations
+search   [  83% ] 20 VUs  0m50.0s/1m0s
+
+running (0m51.0s), 20/20 VUs, 899 complete and 0 interrupted iterations
+search   [  85% ] 20 VUs  0m51.0s/1m0s
+
+running (0m52.0s), 20/20 VUs, 918 complete and 0 interrupted iterations
+search   [  87% ] 20 VUs  0m52.0s/1m0s
+
+running (0m53.0s), 20/20 VUs, 938 complete and 0 interrupted iterations
+search   [  88% ] 20 VUs  0m53.0s/1m0s
+
+running (0m54.0s), 20/20 VUs, 957 complete and 0 interrupted iterations
+search   [  90% ] 20 VUs  0m54.0s/1m0s
+
+running (0m55.0s), 20/20 VUs, 971 complete and 0 interrupted iterations
+search   [  92% ] 20 VUs  0m55.0s/1m0s
+
+running (0m56.0s), 20/20 VUs, 988 complete and 0 interrupted iterations
+search   [  93% ] 20 VUs  0m56.0s/1m0s
+
+running (0m57.0s), 20/20 VUs, 1005 complete and 0 interrupted iterations
+search   [  95% ] 20 VUs  0m57.0s/1m0s
+
+running (0m58.0s), 20/20 VUs, 1021 complete and 0 interrupted iterations
+search   [  97% ] 20 VUs  0m58.0s/1m0s
+
+running (0m59.0s), 20/20 VUs, 1040 complete and 0 interrupted iterations
+search   [  98% ] 20 VUs  0m59.0s/1m0s
+
+running (1m00.0s), 20/20 VUs, 1060 complete and 0 interrupted iterations
+search   [ 100% ] 20 VUs  1m00.0s/1m0s
+
+
+  █ THRESHOLDS 
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 1080    17.782065/s
+    checks_succeeded...: 100.00% 1080 out of 1080
+    checks_failed......: 0.00%   0 out of 1080
+
+    ✓ status 200
+
+    HTTP
+    http_req_duration..............: avg=1.11s p(50)=1.13s p(95)=1.49s p(99)=1.64s max=1.88s
+      { expected_response:true }...: avg=1.11s p(50)=1.13s p(95)=1.49s p(99)=1.64s max=1.88s
+    http_req_failed................: 0.00%  0 out of 1080
+    http_reqs......................: 1080   17.782065/s
+
+    EXECUTION
+    iteration_duration.............: avg=1.11s p(50)=1.13s p(95)=1.49s p(99)=1.64s max=1.88s
+    iterations.....................: 1080   17.782065/s
+    vus............................: 20     min=20        max=20
+    vus_max........................: 20     min=20        max=20
+
+    NETWORK
+    data_received..................: 13 MB  210 kB/s
+    data_sent......................: 260 kB 4.3 kB/s
+
+
+
+
+running (1m00.7s), 00/20 VUs, 1080 complete and 0 interrupted iterations
+search ✓ [ 100% ] 20 VUs  1m0s

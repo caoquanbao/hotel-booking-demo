@@ -1,0 +1,16 @@
+Table	Op	Msg_type	Msg_text
+renter_db.hotels	analyze	status	OK
+*************************** 1. row ***************************
+EXPLAIN: -> Filter: ((c.daily_budget - coalesce(d.spent,0)) >= 1000)  (cost=34.7 rows=342) (actual time=0.349..13.2 rows=2002 loops=1)
+    -> Left hash join (d.campaign_id = c.id)  (cost=34.7 rows=342) (actual time=0.345..12.9 rows=2004 loops=1)
+        -> Nested loop inner join  (cost=1011 rows=114) (actual time=0.324..12.6 rows=2004 loops=1)
+            -> Nested loop inner join  (cost=891 rows=342) (actual time=0.313..10.1 rows=2004 loops=1)
+                -> Index lookup on h using idx_hotels_location_lower (lower(location)='hanoi')  (cost=173 rows=1002) (actual time=0.0526..1.11 rows=1002 loops=1)
+                -> Filter: ((c.`status` = 'ACTIVE') and (c.start_time <= <cache>(now(3))) and (c.end_time >= <cache>(now(3))))  (cost=0.512 rows=0.341) (actual time=0.00804..0.00872 rows=2 loops=1002)
+                    -> Index lookup on c using idx_campaign_hotel (hotel_id=h.hotel_id)  (cost=0.512 rows=2.05) (actual time=0.00775..0.00818 rows=2 loops=1002)
+            -> Filter: (w.balance >= 1000.00)  (cost=0.25 rows=0.333) (actual time=0.00104..0.00112 rows=1 loops=2004)
+                -> Single-row index lookup on w using PRIMARY (campaign_id=c.id)  (cost=0.25 rows=1) (actual time=873e-6..900e-6 rows=1 loops=2004)
+        -> Hash
+            -> Filter: (d.spend_date = <cache>(curdate()))  (cost=0.00692 rows=3) (actual time=0.00654..0.00801 rows=3 loops=1)
+                -> Table scan on d  (cost=0.00692 rows=3) (actual time=0.00473..0.00594 rows=3 loops=1)
+

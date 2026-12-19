@@ -17,6 +17,7 @@ Last updated: 2026-12-19. Branch `refactor/production-grade` (backup push target
 | M8 Tests & benchmark | done | M8 commit | failure injection (16 checks), k6 search + contention, search query fix (~50× throughput), coverage |
 | M9 Docs | done | M9 commit | README, docs/diagrams.md, ARCHITECTURE §2 rewritten to match code, INTERVIEW_GUIDE, refund alert gap fixed |
 | M10 Final review | done | M10 commit | full regression green; FINAL_REPORT.md with the 25 criteria and production gaps |
+| M13 Large benchmark | done | M13 commit | 10k hotels / 100k room types / 6M inventory / 1M bookings; auction 64 → 236 req/s (functional index), search 8 → 17.8 req/s (buffer pool + query), booking holds 528 req/s |
 | M12 Advanced tests | done | M12 commit | 1,000 vs 10 rooms, multi-night, one night short, 120 mixed callbacks (JUnit); crash/restart/poison/2-instance script 23/23; gateway DNS bug fixed |
 | M11 Owner decisions: daily budget + refund policy | done | M11 commit | per-day spend rows (ADR-0012), configurable demo refund policy + refunds audit table (ADR-0011); Booking 42, Renter 21 tests |
 
@@ -91,6 +92,19 @@ Last updated: 2026-12-19. Branch `refactor/production-grade` (backup push target
   verified stay + duplicate-text penalty, `auth.user.registered` consumer idempotency, poison message → DLQ,
   VNPay/MoMo HMAC against vectors computed independently in Python, prod guard, pricing rules, dev profile boot + seed.
 * Not tested: real VNPay/MoMo endpoints (no merchant credentials).
+
+## M13 — what was done
+
+* Datasets 1k and 10k (10,004 hotels, 100,007 room types, 6.0M inventory rows, 1.0M bookings, 20,004 campaigns) seeded in
+  ~1.5 min; new k6 scripts for uncontended booking holds and the auction; `bench/run-k6.sh` samples CPU/RAM; raw outputs
+  and SQL plans in `bench/results/`. BENCHMARK.md §3.
+* Booking holds scale (558 → 528 req/s); search (129 → 8 req/s) and auction (367 → 64 req/s) did not.
+* Fixes, each measured before/after on the same data: MySQL buffer pool configurable, default 1G (search 8 → 14.6 req/s);
+  Renter `V3__hotel_location_index.sql` functional index on `LOWER(location)` (auction 66 → 236 req/s, p95 401 → 124 ms);
+  search folds arrival/departure restrictions into the inventory range read (14.6 → 17.8 req/s). The restriction test
+  was extended first and passes on the old and the new query.
+* Remaining limit documented: search is O(size of the city); counters/caching not added without a requirement.
+* Tests: Booking 46, Renter 21, 0 failures.
 
 ## M12 — what was done
 

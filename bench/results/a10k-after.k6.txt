@@ -1,0 +1,232 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: -
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 20 max VUs, 1m30s max duration (incl. graceful stop):
+              * auction: 20 looping VUs for 1m0s (gracefulStop: 30s)
+
+
+running (0m01.0s), 20/20 VUs, 210 complete and 0 interrupted iterations
+auction   [   2% ] 20 VUs  0m01.0s/1m0s
+
+running (0m02.0s), 20/20 VUs, 437 complete and 0 interrupted iterations
+auction   [   3% ] 20 VUs  0m02.0s/1m0s
+
+running (0m03.0s), 20/20 VUs, 670 complete and 0 interrupted iterations
+auction   [   5% ] 20 VUs  0m03.0s/1m0s
+
+running (0m04.0s), 20/20 VUs, 882 complete and 0 interrupted iterations
+auction   [   7% ] 20 VUs  0m04.0s/1m0s
+
+running (0m05.0s), 20/20 VUs, 1115 complete and 0 interrupted iterations
+auction   [   8% ] 20 VUs  0m05.0s/1m0s
+
+running (0m06.0s), 20/20 VUs, 1347 complete and 0 interrupted iterations
+auction   [  10% ] 20 VUs  0m06.0s/1m0s
+
+running (0m07.0s), 20/20 VUs, 1593 complete and 0 interrupted iterations
+auction   [  12% ] 20 VUs  0m07.0s/1m0s
+
+running (0m08.0s), 20/20 VUs, 1827 complete and 0 interrupted iterations
+auction   [  13% ] 20 VUs  0m08.0s/1m0s
+
+running (0m09.0s), 20/20 VUs, 2064 complete and 0 interrupted iterations
+auction   [  15% ] 20 VUs  0m09.0s/1m0s
+
+running (0m10.0s), 20/20 VUs, 2297 complete and 0 interrupted iterations
+auction   [  17% ] 20 VUs  0m10.0s/1m0s
+
+running (0m11.0s), 20/20 VUs, 2551 complete and 0 interrupted iterations
+auction   [  18% ] 20 VUs  0m11.0s/1m0s
+
+running (0m12.0s), 20/20 VUs, 2791 complete and 0 interrupted iterations
+auction   [  20% ] 20 VUs  0m12.0s/1m0s
+
+running (0m13.0s), 20/20 VUs, 3010 complete and 0 interrupted iterations
+auction   [  22% ] 20 VUs  0m13.0s/1m0s
+
+running (0m14.0s), 20/20 VUs, 3245 complete and 0 interrupted iterations
+auction   [  23% ] 20 VUs  0m14.0s/1m0s
+
+running (0m15.0s), 20/20 VUs, 3479 complete and 0 interrupted iterations
+auction   [  25% ] 20 VUs  0m15.0s/1m0s
+
+running (0m16.0s), 20/20 VUs, 3723 complete and 0 interrupted iterations
+auction   [  27% ] 20 VUs  0m16.0s/1m0s
+
+running (0m17.0s), 20/20 VUs, 3953 complete and 0 interrupted iterations
+auction   [  28% ] 20 VUs  0m17.0s/1m0s
+
+running (0m18.0s), 20/20 VUs, 4182 complete and 0 interrupted iterations
+auction   [  30% ] 20 VUs  0m18.0s/1m0s
+
+running (0m19.0s), 20/20 VUs, 4429 complete and 0 interrupted iterations
+auction   [  32% ] 20 VUs  0m19.0s/1m0s
+
+running (0m20.0s), 20/20 VUs, 4635 complete and 0 interrupted iterations
+auction   [  33% ] 20 VUs  0m20.0s/1m0s
+
+running (0m21.0s), 20/20 VUs, 4854 complete and 0 interrupted iterations
+auction   [  35% ] 20 VUs  0m21.0s/1m0s
+
+running (0m22.0s), 20/20 VUs, 5077 complete and 0 interrupted iterations
+auction   [  37% ] 20 VUs  0m22.0s/1m0s
+
+running (0m23.0s), 20/20 VUs, 5326 complete and 0 interrupted iterations
+auction   [  38% ] 20 VUs  0m23.0s/1m0s
+
+running (0m24.0s), 20/20 VUs, 5566 complete and 0 interrupted iterations
+auction   [  40% ] 20 VUs  0m24.0s/1m0s
+
+running (0m25.0s), 20/20 VUs, 5802 complete and 0 interrupted iterations
+auction   [  42% ] 20 VUs  0m25.0s/1m0s
+
+running (0m26.0s), 20/20 VUs, 6023 complete and 0 interrupted iterations
+auction   [  43% ] 20 VUs  0m26.0s/1m0s
+
+running (0m27.0s), 20/20 VUs, 6285 complete and 0 interrupted iterations
+auction   [  45% ] 20 VUs  0m27.0s/1m0s
+
+running (0m28.0s), 20/20 VUs, 6530 complete and 0 interrupted iterations
+auction   [  47% ] 20 VUs  0m28.0s/1m0s
+
+running (0m29.0s), 20/20 VUs, 6776 complete and 0 interrupted iterations
+auction   [  48% ] 20 VUs  0m29.0s/1m0s
+
+running (0m30.0s), 20/20 VUs, 7006 complete and 0 interrupted iterations
+auction   [  50% ] 20 VUs  0m30.0s/1m0s
+
+running (0m31.0s), 20/20 VUs, 7211 complete and 0 interrupted iterations
+auction   [  52% ] 20 VUs  0m31.0s/1m0s
+
+running (0m32.0s), 20/20 VUs, 7463 complete and 0 interrupted iterations
+auction   [  53% ] 20 VUs  0m32.0s/1m0s
+
+running (0m33.0s), 20/20 VUs, 7709 complete and 0 interrupted iterations
+auction   [  55% ] 20 VUs  0m33.0s/1m0s
+
+running (0m34.0s), 20/20 VUs, 7960 complete and 0 interrupted iterations
+auction   [  57% ] 20 VUs  0m34.0s/1m0s
+
+running (0m35.0s), 20/20 VUs, 8201 complete and 0 interrupted iterations
+auction   [  58% ] 20 VUs  0m35.0s/1m0s
+
+running (0m36.0s), 20/20 VUs, 8452 complete and 0 interrupted iterations
+auction   [  60% ] 20 VUs  0m36.0s/1m0s
+
+running (0m37.0s), 20/20 VUs, 8702 complete and 0 interrupted iterations
+auction   [  62% ] 20 VUs  0m37.0s/1m0s
+
+running (0m38.0s), 20/20 VUs, 8945 complete and 0 interrupted iterations
+auction   [  63% ] 20 VUs  0m38.0s/1m0s
+
+running (0m39.0s), 20/20 VUs, 9160 complete and 0 interrupted iterations
+auction   [  65% ] 20 VUs  0m39.0s/1m0s
+
+running (0m40.0s), 20/20 VUs, 9397 complete and 0 interrupted iterations
+auction   [  67% ] 20 VUs  0m40.0s/1m0s
+
+running (0m41.0s), 20/20 VUs, 9634 complete and 0 interrupted iterations
+auction   [  68% ] 20 VUs  0m41.0s/1m0s
+
+running (0m42.0s), 20/20 VUs, 9855 complete and 0 interrupted iterations
+auction   [  70% ] 20 VUs  0m42.0s/1m0s
+
+running (0m43.0s), 20/20 VUs, 10085 complete and 0 interrupted iterations
+auction   [  72% ] 20 VUs  0m43.0s/1m0s
+
+running (0m44.0s), 20/20 VUs, 10320 complete and 0 interrupted iterations
+auction   [  73% ] 20 VUs  0m44.0s/1m0s
+
+running (0m45.0s), 20/20 VUs, 10562 complete and 0 interrupted iterations
+auction   [  75% ] 20 VUs  0m45.0s/1m0s
+
+running (0m46.0s), 20/20 VUs, 10803 complete and 0 interrupted iterations
+auction   [  77% ] 20 VUs  0m46.0s/1m0s
+
+running (0m47.0s), 20/20 VUs, 11042 complete and 0 interrupted iterations
+auction   [  78% ] 20 VUs  0m47.0s/1m0s
+
+running (0m48.0s), 20/20 VUs, 11273 complete and 0 interrupted iterations
+auction   [  80% ] 20 VUs  0m48.0s/1m0s
+
+running (0m49.0s), 20/20 VUs, 11517 complete and 0 interrupted iterations
+auction   [  82% ] 20 VUs  0m49.0s/1m0s
+
+running (0m50.0s), 20/20 VUs, 11746 complete and 0 interrupted iterations
+auction   [  83% ] 20 VUs  0m50.0s/1m0s
+
+running (0m51.0s), 20/20 VUs, 11971 complete and 0 interrupted iterations
+auction   [  85% ] 20 VUs  0m51.0s/1m0s
+
+running (0m52.0s), 20/20 VUs, 12184 complete and 0 interrupted iterations
+auction   [  87% ] 20 VUs  0m52.0s/1m0s
+
+running (0m53.0s), 20/20 VUs, 12402 complete and 0 interrupted iterations
+auction   [  88% ] 20 VUs  0m53.0s/1m0s
+
+running (0m54.0s), 20/20 VUs, 12642 complete and 0 interrupted iterations
+auction   [  90% ] 20 VUs  0m54.0s/1m0s
+
+running (0m55.0s), 20/20 VUs, 12887 complete and 0 interrupted iterations
+auction   [  92% ] 20 VUs  0m55.0s/1m0s
+
+running (0m56.0s), 20/20 VUs, 13141 complete and 0 interrupted iterations
+auction   [  93% ] 20 VUs  0m56.0s/1m0s
+
+running (0m57.0s), 20/20 VUs, 13398 complete and 0 interrupted iterations
+auction   [  95% ] 20 VUs  0m57.0s/1m0s
+
+running (0m58.0s), 20/20 VUs, 13654 complete and 0 interrupted iterations
+auction   [  97% ] 20 VUs  0m58.0s/1m0s
+
+running (0m59.0s), 20/20 VUs, 13908 complete and 0 interrupted iterations
+auction   [  98% ] 20 VUs  0m59.0s/1m0s
+
+running (1m00.0s), 20/20 VUs, 14165 complete and 0 interrupted iterations
+auction   [ 100% ] 20 VUs  1m00.0s/1m0s
+
+
+  █ THRESHOLDS 
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 14187   236.26196/s
+    checks_succeeded...: 100.00% 14187 out of 14187
+    checks_failed......: 0.00%   0 out of 14187
+
+    ✓ status 200 with 3 slots
+
+    HTTP
+    http_req_duration..............: avg=84.42ms p(50)=84.01ms p(95)=124.21ms p(99)=144.29ms max=227.23ms
+      { expected_response:true }...: avg=84.42ms p(50)=84.01ms p(95)=124.21ms p(99)=144.29ms max=227.23ms
+    http_req_failed................: 0.00%  0 out of 14187
+    http_reqs......................: 14187  236.26196/s
+
+    EXECUTION
+    iteration_duration.............: avg=84.6ms  p(50)=84.19ms p(95)=124.45ms p(99)=144.5ms  max=227.34ms
+    iterations.....................: 14187  236.26196/s
+    vus............................: 20     min=20         max=20
+    vus_max........................: 20     min=20         max=20
+
+    NETWORK
+    data_received..................: 11 MB  190 kB/s
+    data_sent......................: 2.3 MB 38 kB/s
+
+
+
+
+running (1m00.0s), 00/20 VUs, 14187 complete and 0 interrupted iterations
+auction ✓ [ 100% ] 20 VUs  1m0s
