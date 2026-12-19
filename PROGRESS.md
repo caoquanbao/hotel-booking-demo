@@ -1,6 +1,6 @@
 # PROGRESS
 
-Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target `claude/project-thread-joovo2`, approved by owner).
+Last updated: 2026-12-19. Branch `refactor/production-grade` (backup push target `claude/project-thread-joovo2`, approved by owner).
 
 ## Milestone status
 
@@ -17,6 +17,7 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 | M8 Tests & benchmark | done | M8 commit | failure injection (16 checks), k6 search + contention, search query fix (~50× throughput), coverage |
 | M9 Docs | done | M9 commit | README, docs/diagrams.md, ARCHITECTURE §2 rewritten to match code, INTERVIEW_GUIDE, refund alert gap fixed |
 | M10 Final review | done | M10 commit | full regression green; FINAL_REPORT.md with the 25 criteria and production gaps |
+| M11 Owner decisions: daily budget + refund policy | done | M11 commit | per-day spend rows (ADR-0012), configurable demo refund policy + refunds audit table (ADR-0011); Booking 42, Renter 21 tests |
 
 ## M0 — what was done
 
@@ -89,6 +90,26 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
   verified stay + duplicate-text penalty, `auth.user.registered` consumer idempotency, poison message → DLQ,
   VNPay/MoMo HMAC against vectors computed independently in Python, prod guard, pricing rules, dev profile boot + seed.
 * Not tested: real VNPay/MoMo endpoints (no merchant credentials).
+
+## M11 — what was done
+
+Owner answered the two open questions on 2026-12-19.
+* **Daily budget (Renter, ADR-0012).** `V2__campaign_daily_budget.sql`: `campaigns.total_budget` and
+  `campaign_daily_spend`. `Wallets.charge` locks the wallet row, then reserves the day's spend conditionally, debits the
+  wallet and writes the ledger row. The auction filters/caps by the remaining daily budget. Injected `Clock`.
+  New tests: `DailyBudgetTest` (3). A deadlock (INSERT IGNORE + UPDATE on a fresh day row under concurrent clicks)
+  was found by the tests and fixed by taking the wallet lock first. One test expectation was wrong (it assumed the
+  auction stops serving impressions at a 1,000 balance; impressions are free, clicks are charged) and was corrected.
+* **Refund policy (Booking, ADR-0011).** `RefundPolicy`/`RefundPolicyProperties` (`booking.refund-policy.*`), demo
+  default ≥48h 100 %, 24–48h 50 %, <24h/after check-in 0 %, unfulfilled 100 %. `V2__refunds.sql` audit table (unique per
+  payment, CHECK refund ≤ paid and refund + retained = paid). Cancel response now carries percent/amount/retained/rule;
+  `GET /api/customer/bookings/{id}/refund`, `GET /api/admin/refunds` (routed by the gateway). `payment.refund_required`
+  and the ops alert carry the refund amount, not the paid amount. Bug found by the tests and fixed: text-block SQL lost
+  its trailing space (`refundsWHERE`).
+  New tests: `RefundPolicyUnitTest` (5: exact boundaries, rounding, configurability), `RefundIntegrationTest` (6: tiers
+  end to end, after check-in, 10 cancels + 40 callbacks racing → one refund, 100 late callbacks → one refund, cancelled
+  booking never payout-eligible, admin queue and access).
+* `mvn -B clean verify`: Auth 23, Booking 42, Renter 21, Gateway 5, 0 failures (2026-12-19).
 
 ## M10 — what was done
 
@@ -244,14 +265,15 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 
 ## Decisions (business ambiguities resolved conservatively)
 
-* A payment that cannot be honoured (booking expired/cancelled) is never auto-refunded: ops get a `REFUND_REQUIRED` alert and refund manually (no provider refund API in scope).
+* A payment that cannot be honoured (booking expired/cancelled) is never auto-refunded: ops get a `REFUND_REQUIRED` alert and refund manually (no provider refund API in scope). The amount follows the refund policy (100 % for unfulfilled bookings, ADR-0011).
+* (Owner, 2026-12-19) Refund policy is configurable; the shipped values are a DEMO policy: ≥48h before check-in 100 %, 24–<48h 50 %, <24h or after check-in 0 %, paid but booking expired/unavailable 100 %. Check-in time 14:00 hotel-local (assumption, configurable). Amounts round down. The retained part of a partial refund stays with the platform: no payout for cancelled bookings (no rule for sharing a cancellation fee with the hotel was given).
+* (Owner, 2026-12-19) Campaign `dailyBudget` resets every business day in `renter.zone` (default Asia/Ho_Chi_Minh), no rollover. Optional `totalBudget` funds the wallet and caps the campaign; when omitted it equals the daily budget (old prepaid behaviour).
 
 * Booking statuses: keep existing `PENDING_PAYMENT, CONFIRMED, CANCELLED, COMPLETED`; add `EXPIRED`, `PAYMENT_FAILED`.
   Legacy `PAID` rows are migrated to `CONFIRMED` (code already treated them as equivalent).
 * A stay becomes `COMPLETED` automatically once its check-out date has passed while `CONFIRMED` (nothing set it before; payout depends on it).
 * Payment failure/cancellation releases the rooms and ends the booking in `PAYMENT_FAILED` (master task 2.3).
 * Payment that succeeds after the booking expired/was cancelled is recorded and flagged `REFUND_PENDING`; the booking is not revived.
-* Campaign `dailyBudget` is treated as the campaign's funded budget (current behaviour: never reset). Daily reset is not invented; listed as open question.
 * Commission: Booking's pricing rule (rate × base price before discounts, `pricing.commission-rate`) is kept as the single source; payout uses the snapshot stored on the booking.
 
 * Ads quality comes from the hotel's weighted rating (Booking review aggregate); hotels without reviews get a neutral
@@ -271,8 +293,8 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 * Google sign-in links to an existing local account with the same e-mail only when Google reports `email_verified=true`.
 * Directly exposed service ports are not trusted for `X-Forwarded-For` outside private ranges; in production only the gateway is published.
 
-* A CONFIRMED booking can be cancelled only before the check-in date (the old code allowed cancelling stays already in
-  progress or finished, which released past inventory). Cancelling a paid booking marks the payment REFUND_PENDING (full refund assumed).
+* A CONFIRMED booking can be cancelled until its check-out date, with the refund from the policy (M11; the M3 rule "only
+  before check-in" relied on an assumed full refund). Finished stays cannot be cancelled (the old code allowed it).
 * Booking limits (configurable): at most 30 nights, 10 rooms, 365 days ahead; check-in not in the past; rooms/guests >= 1.
   No guests-per-room rule was invented.
 * `customerEmail` in the booking request is ignored; confirmations go to the account e-mail (prevents mailing arbitrary addresses).
@@ -286,8 +308,7 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 
 ## Open questions for the owner
 
-* Should `dailyBudget` reset every day (true "daily" budget) or is it a one-off prepaid budget?
-* Refund policy for cancelling a `CONFIRMED` booking (full refund assumed in the mock flow).
+* None open. (Answered 2026-12-19: daily budget reset, refund policy.)
 
 ## Known blockers
 
@@ -297,5 +318,5 @@ Last updated: 2026-12-18. Branch `refactor/production-grade` (backup push target
 
 The planned roadmap is complete. Candidate follow-ups, in order (FINAL_REPORT §5): refund workflow consuming
 `payment.refund_required`, payment provider sandbox + reconciliation, Notification metrics + Alertmanager, JWT/KYC key
-rotation, further benchmarks (callbacks, auction, multi-instance). The owner still has to answer the two open business
-questions (daily budget reset, refund policy).
+rotation, further benchmarks (callbacks, auction, multi-instance). M12–M16 (final acceptance requested 2026-12-19): advanced
+tests, larger benchmark, architecture verification incl. Resilience4j, ACCEPTANCE_MATRIX.md, FEATURE_PARITY.md.

@@ -67,6 +67,16 @@ booking:
   hold-ttl: ${BOOKING_HOLD_TTL:15m}
   max-nights: 30
   max-rooms-per-booking: 10
+  # DEMO refund policy (owner decision 2026-12-19), not a rule for every hotel. Single source: RefundPolicy (ADR-0011).
+  refund-policy:
+    check-in-time: ${REFUND_CHECK_IN_TIME:14:00}
+    tiers:
+      - min-hours-before: 48
+        percent: 100
+      - min-hours-before: 24
+        percent: 50
+    default-percent: ${REFUND_DEFAULT_PERCENT:0}
+    unfulfilled-percent: ${REFUND_UNFULFILLED_PERCENT:100}
 
 payment:
   mode: ${PAYMENT_MODE:GATEWAY}

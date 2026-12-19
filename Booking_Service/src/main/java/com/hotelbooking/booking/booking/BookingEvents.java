@@ -3,6 +3,7 @@ package com.hotelbooking.booking.booking;
 import com.hotelbooking.booking.catalog.HotelRepository;
 import com.hotelbooking.booking.catalog.RoomTypeRepository;
 import com.hotelbooking.booking.payment.Payment;
+import com.hotelbooking.booking.refund.RefundPolicy;
 import com.hotelbooking.common.notification.NotificationRequests;
 import com.hotelbooking.common.outbox.OutboxWriter;
 import lombok.RequiredArgsConstructor;
@@ -89,23 +90,28 @@ public class BookingEvents {
         outbox.append("Booking", id(b), COMPLETED, 1, p);
     }
 
-    public void refundRequired(Payment payment, String reason) {
-        outbox.append("Payment", String.valueOf(payment.getId()), REFUND_REQUIRED, 1, Map.of(
-                "paymentId", payment.getId(),
-                "bookingId", payment.getBookingId(),
-                "orderId", payment.getOrderId(),
-                "provider", payment.getProvider().name(),
-                "amount", payment.getAmount().toPlainString(),
-                "currency", payment.getCurrency(),
-                "reason", reason));
-        // payment.refund_required has no consumer yet (no refund integration): without this alert money that must be
-        // returned would only be visible as payments.status = REFUND_PENDING.
+    public void refundRequired(Payment payment, RefundPolicy.Decision d, String reason) {
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("paymentId", payment.getId());
+        p.put("bookingId", payment.getBookingId());
+        p.put("orderId", payment.getOrderId());
+        p.put("provider", payment.getProvider().name());
+        p.put("amount", d.refund().toPlainString());          // amount to return to the customer
+        p.put("paidAmount", d.paid().toPlainString());
+        p.put("refundPercent", d.percent());
+        p.put("reasonCode", d.reason().name());
+        p.put("policyRule", d.rule());
+        p.put("currency", payment.getCurrency());
+        p.put("reason", reason);
+        outbox.append("Payment", String.valueOf(payment.getId()), REFUND_REQUIRED, 1, p);
+        // payment.refund_required has no consumer yet (no provider refund integration): without this alert money that
+        // must be returned would only be visible in the refunds table.
         notifications.opsAlert("REFUND_REQUIRED", "Booking", String.valueOf(payment.getBookingId()), Map.of(
                 "bookingCode", String.valueOf(payment.getBookingId()),
                 "paymentCode", payment.getOrderId(),
                 "provider", payment.getProvider().name(),
-                "amount", payment.getAmount().toPlainString(),
-                "reason", reason), "refund-required-" + payment.getOrderId());
+                "amount", d.refund().toPlainString(),
+                "reason", reason + " (" + d.rule() + ")"), "refund-required-" + payment.getOrderId());
     }
 
     private Map<String, Object> base(Booking b) {

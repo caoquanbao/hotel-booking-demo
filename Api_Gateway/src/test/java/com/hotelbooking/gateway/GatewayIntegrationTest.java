@@ -177,6 +177,7 @@ class GatewayIntegrationTest {
         assertThat(call("POST", "/api/customer/bookings", userToken()).body().get("path").asString()).isEqualTo("/api/customer/bookings");
         assertThat(call("POST", "/ads/auction/run", null).body().get("service").asString()).isEqualTo("renter");
         assertThat(call("POST", "/api/admin/payouts/run", userToken()).body().get("service").asString()).isEqualTo("renter");
+        assertThat(call("GET", "/api/admin/refunds", userToken()).body().get("service").asString()).isEqualTo("booking");
         // nothing else is reachable: service actuators, the notification API, unknown paths
         assertThat(call("GET", "/actuator/prometheus", null).status()).isEqualTo(404);
         assertThat(call("POST", "/api/notifications/send", null).status()).isEqualTo(404);

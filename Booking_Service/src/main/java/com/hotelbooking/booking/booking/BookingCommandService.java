@@ -11,6 +11,8 @@ import com.hotelbooking.booking.payment.PaymentRepository;
 import com.hotelbooking.booking.payment.PaymentStatus;
 import com.hotelbooking.booking.pricing.PricingResult;
 import com.hotelbooking.booking.pricing.PricingService;
+import com.hotelbooking.booking.refund.RefundPolicy;
+import com.hotelbooking.booking.refund.RefundService;
 import com.hotelbooking.booking.review.ReviewerProfiles;
 import com.hotelbooking.common.web.ApiException;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +42,7 @@ public class BookingCommandService {
     private final BookingEvents events;
     private final ReviewerProfiles reviewerProfiles;
     private final BookingProperties properties;
+    private final RefundService refunds;
 
     public record Created(Booking booking, Payment payment) {
     }
@@ -97,39 +100,45 @@ public class BookingCommandService {
     }
 
     /**
-     * Customer cancellation. PENDING_PAYMENT can always be cancelled; CONFIRMED only before the check-in date (a refund
-     * is then required). The conditional transition guarantees a single release even under concurrent requests.
+     * Customer cancellation. PENDING_PAYMENT can always be cancelled (nothing was paid). CONFIRMED can be cancelled until
+     * the check-out date; the refund follows the configured refund policy (RefundPolicy, demo default: >= 48h before
+     * check-in 100 %, 24-48h 50 %, less or after check-in 0 %). The conditional transition guarantees a single inventory
+     * release and a single refund decision even under concurrent requests. A cancelled booking never reaches COMPLETED,
+     * so it never produces a payout line; any retained amount stays with the platform (ADR-0011).
      */
     @Transactional
     public BookingDtos.CancelBookingResponse cancel(long bookingId, long userId) {
         Booking b = bookings.findById(bookingId).filter(x -> x.getUserId() == userId)
                 .orElseThrow(() -> ApiException.notFound("BOOKING_NOT_FOUND", "Booking not found"));
         BookingStatus previous = b.getStatus();
-        LocalDate today = LocalDate.now(properties.getZone());
-        if (previous == BookingStatus.CONFIRMED && !today.isBefore(b.getCheckIn())) {
-            throw ApiException.conflict("CANCELLATION_WINDOW_CLOSED", "A confirmed booking can only be cancelled before the check-in date");
+        Instant now = Instant.now();
+        LocalDate today = LocalDate.ofInstant(now, properties.getZone());
+        if (previous == BookingStatus.CONFIRMED && !today.isBefore(b.getCheckOut())) {
+            throw ApiException.conflict("CANCELLATION_WINDOW_CLOSED", "The stay has ended; the booking can no longer be cancelled");
         }
         if (previous != BookingStatus.PENDING_PAYMENT && previous != BookingStatus.CONFIRMED) {
             throw ApiException.conflict("BOOKING_NOT_CANCELLABLE", "Booking cannot be cancelled in status " + previous);
         }
-        if (bookings.cancel(bookingId, userId, previous, Instant.now()) != 1) {
+        if (bookings.cancel(bookingId, userId, previous, now) != 1) {
             throw ApiException.conflict("BOOKING_NOT_CANCELLABLE", "Booking status changed concurrently, reload and retry");
         }
         inventory.releaseAllNights(b.getRoomTypeId(), b.getCheckIn(), b.getCheckOut(), b.getRooms());
-        boolean refund = false;
+        RefundPolicy.Decision refund = null;
         Payment payment = payments.findByBookingId(bookingId).orElseThrow(); // context was cleared by the transition: fresh read
         if (previous == BookingStatus.PENDING_PAYMENT) {
             payments.transition(payment.getId(), PaymentStatus.PENDING, PaymentStatus.CANCELLED, "booking cancelled by customer");
         } else {
-            refund = payments.markRefundPending(payment.getId(), null, "booking cancelled by customer", Instant.now()) == 1;
-            if (refund) {
-                events.refundRequired(payment, "booking cancelled by customer");
-            }
+            refund = refunds.onCancellation(payment, b, now);
             reviewerProfiles.increment(userId, ReviewerProfiles.Counter.CANCELLED_BOOKINGS);
         }
         b.setStatus(BookingStatus.CANCELLED);
-        events.cancelled(b, previous, refund, "Cancelled by user");
-        return new BookingDtos.CancelBookingResponse(bookingId, BookingStatus.CANCELLED.name(), true, refund);
+        boolean refundRequired = refund != null && refund.refundable();
+        events.cancelled(b, previous, refundRequired, "Cancelled by user");
+        return new BookingDtos.CancelBookingResponse(bookingId, BookingStatus.CANCELLED.name(), true, refundRequired,
+                refund == null ? null : refund.percent(),
+                refund == null ? null : refund.refund(),
+                refund == null ? null : refund.retained(),
+                refund == null ? null : refund.rule());
     }
 
     /** Expires one hold if it is still pending and past its deadline. Returns false when another actor won the race. */

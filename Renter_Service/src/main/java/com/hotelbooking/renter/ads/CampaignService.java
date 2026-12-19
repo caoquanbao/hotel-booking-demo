@@ -21,24 +21,27 @@ import java.util.List;
 @Service
 public class CampaignService {
 
-    record Campaign(long id, long hotelId, long ownerUserId, BigDecimal bidPrice, BigDecimal dailyBudget, String status,
-                    Instant startTime, Instant endTime) {
+    record Campaign(long id, long hotelId, long ownerUserId, BigDecimal bidPrice, BigDecimal dailyBudget, BigDecimal totalBudget,
+                    String status, Instant startTime, Instant endTime) {
     }
 
     private static final RowMapper<Campaign> MAPPER = (rs, i) -> new Campaign(rs.getLong("id"), rs.getLong("hotel_id"),
-            rs.getLong("owner_user_id"), rs.getBigDecimal("bid_price"), rs.getBigDecimal("daily_budget"), rs.getString("status"),
+            rs.getLong("owner_user_id"), rs.getBigDecimal("bid_price"), rs.getBigDecimal("daily_budget"),
+            rs.getBigDecimal("total_budget"), rs.getString("status"),
             rs.getTimestamp("start_time").toInstant(), rs.getTimestamp("end_time").toInstant());
 
     private final JdbcTemplate jdbc;
     private final Hotels hotels;
     private final Wallets wallets;
     private final RenterProperties properties;
+    private final java.time.Clock clock;
 
-    public CampaignService(JdbcTemplate jdbc, Hotels hotels, Wallets wallets, RenterProperties properties) {
+    public CampaignService(JdbcTemplate jdbc, Hotels hotels, Wallets wallets, RenterProperties properties, java.time.Clock clock) {
         this.jdbc = jdbc;
         this.hotels = hotels;
         this.wallets = wallets;
         this.properties = properties;
+        this.clock = clock;
     }
 
     @Transactional
@@ -51,13 +54,17 @@ public class CampaignService {
         if (request.dailyBudget().compareTo(floor) < 0) {
             throw ApiException.unprocessable("BUDGET_BELOW_FLOOR", "dailyBudget must cover at least one click (" + floor.toPlainString() + ")");
         }
-        if (request.bidPrice().scale() > 2 || request.dailyBudget().scale() > 2) {
+        BigDecimal totalBudget = request.totalBudget() == null ? request.dailyBudget() : request.totalBudget();
+        if (request.bidPrice().scale() > 2 || request.dailyBudget().scale() > 2 || totalBudget.scale() > 2) {
             throw ApiException.badRequest("INVALID_AMOUNT", "Amounts have at most 2 decimals");
+        }
+        if (totalBudget.compareTo(request.dailyBudget()) < 0) {
+            throw ApiException.unprocessable("TOTAL_BELOW_DAILY", "totalBudget must be at least dailyBudget");
         }
         if (!request.endTime().isAfter(request.startTime())) {
             throw ApiException.unprocessable("INVALID_CAMPAIGN_WINDOW", "endTime must be after startTime");
         }
-        if (!request.endTime().isAfter(Instant.now())) {
+        if (!request.endTime().isAfter(clock.instant())) {
             throw ApiException.unprocessable("INVALID_CAMPAIGN_WINDOW", "endTime must be in the future");
         }
         // the campaign belongs to the hotel's owner even when an ADMIN creates it
@@ -65,20 +72,22 @@ public class CampaignService {
         GeneratedKeyHolder key = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement("""
-                    INSERT INTO campaigns (hotel_id, owner_user_id, bid_price, daily_budget, start_time, end_time, status, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?)""", Statement.RETURN_GENERATED_KEYS);
+                    INSERT INTO campaigns (hotel_id, owner_user_id, bid_price, daily_budget, total_budget, start_time, end_time, status, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)""", Statement.RETURN_GENERATED_KEYS);
             ps.setLong(1, hotel.hotelId());
             ps.setLong(2, ownerUserId);
             ps.setBigDecimal(3, request.bidPrice());
             ps.setBigDecimal(4, request.dailyBudget());
-            ps.setTimestamp(5, Timestamp.from(request.startTime()));
-            ps.setTimestamp(6, Timestamp.from(request.endTime()));
-            ps.setTimestamp(7, Timestamp.from(Instant.now()));
+            ps.setBigDecimal(5, totalBudget);
+            ps.setTimestamp(6, Timestamp.from(request.startTime()));
+            ps.setTimestamp(7, Timestamp.from(request.endTime()));
+            ps.setTimestamp(8, Timestamp.from(clock.instant()));
             return ps;
         }, key);
         long id = key.getKey().longValue();
-        // original rule: the campaign wallet is funded with the daily budget once, at creation
-        wallets.open(id, request.dailyBudget(), "fund:campaign:" + id);
+        // the wallet is prepaid with the total budget (= one daily budget when not given, the original rule); spending is
+        // capped per business day by the daily budget and overall by the wallet balance
+        wallets.open(id, totalBudget, "fund:campaign:" + id);
         return response(find(id));
     }
 
@@ -93,7 +102,7 @@ public class CampaignService {
 
     @Transactional(readOnly = true)
     public List<AdsDtos.CampaignResponse> active() {
-        Timestamp now = Timestamp.from(Instant.now());
+        Timestamp now = Timestamp.from(clock.instant());
         String sql = "SELECT * FROM campaigns c WHERE c.status = 'ACTIVE' AND c.start_time <= ? AND c.end_time >= ?";
         List<Campaign> campaigns = CurrentUser.hasRole("ADMIN")
                 ? jdbc.query(sql + " ORDER BY c.id", MAPPER, now, now)
@@ -123,7 +132,10 @@ public class CampaignService {
 
     private AdsDtos.CampaignResponse response(Campaign c) {
         BigDecimal remaining = wallets.balance(c.id()).map(Wallets.Balance::balance).orElse(BigDecimal.ZERO);
+        java.time.LocalDate day = wallets.today();
+        BigDecimal spentToday = wallets.spentOn(c.id(), day);
+        BigDecimal dailyRemaining = c.dailyBudget().subtract(spentToday).min(remaining).max(BigDecimal.ZERO);
         return new AdsDtos.CampaignResponse(c.id(), c.hotelId(), c.bidPrice(), c.dailyBudget(), c.status(), c.startTime(),
-                c.endTime(), remaining);
+                c.endTime(), remaining, c.totalBudget(), day, spentToday, dailyRemaining);
     }
 }

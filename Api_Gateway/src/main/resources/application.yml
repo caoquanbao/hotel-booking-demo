@@ -65,7 +65,7 @@ spring:
               order: 10
               uri: ${BOOKING_SERVICE_URL:http://localhost:8081}
               predicates:
-                - Path=/api/customer/**,/api/mock-payments/**,/api/v1/partners/**
+                - Path=/api/customer/**,/api/mock-payments/**,/api/v1/partners/**,/api/admin/refunds/**,/api/admin/refunds
               filters:
                 - name: RequestRateLimiter
                   args:

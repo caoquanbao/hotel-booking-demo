@@ -28,16 +28,18 @@ public class ClickService {
     private final JdbcTemplate jdbc;
     private final Wallets wallets;
     private final MeterRegistry meters;
+    private final java.time.Clock clock;
 
-    public ClickService(JdbcTemplate jdbc, Wallets wallets, MeterRegistry meters) {
+    public ClickService(JdbcTemplate jdbc, Wallets wallets, MeterRegistry meters, java.time.Clock clock) {
         this.jdbc = jdbc;
         this.wallets = wallets;
         this.meters = meters;
+        this.clock = clock;
     }
 
     @Transactional
     public AdsDtos.ClickResult click(String impressionId) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         int won = jdbc.update("UPDATE ad_impressions SET clicked_at = ? WHERE id = ? AND clicked_at IS NULL AND expires_at > ?",
                 Timestamp.from(now), impressionId, Timestamp.from(now));
         Impression impression = find(impressionId);
@@ -51,13 +53,16 @@ public class ClickService {
             }
             throw new ApiException(HttpStatus.GONE, "IMPRESSION_EXPIRED", "The ad impression has expired");
         }
-        boolean charged = wallets.charge(impression.campaignId(), impression.clickPrice(), "click:" + impressionId);
+        BigDecimal dailyBudget = jdbc.queryForObject("SELECT daily_budget FROM campaigns WHERE id = ?", BigDecimal.class,
+                impression.campaignId());
+        Wallets.ChargeResult result = wallets.charge(impression.campaignId(), impression.clickPrice(), dailyBudget, "click:" + impressionId);
+        boolean charged = result == Wallets.ChargeResult.CHARGED;
         BigDecimal amount = charged ? impression.clickPrice() : BigDecimal.ZERO;
         jdbc.update("""
                 INSERT INTO ads_click_log (impression_id, campaign_id, hotel_id, user_id, click_time, price_charged, charged)
                 VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 impressionId, impression.campaignId(), impression.hotelId(), currentUserIdOrNull(), Timestamp.from(now), amount, charged);
-        meters.counter("ads.clicks", "result", charged ? "charged" : "budget_exhausted").increment();
+        meters.counter("ads.clicks", "result", result.name().toLowerCase()).increment();
         return new AdsDtos.ClickResult(impressionId, impression.campaignId(), charged, amount, false);
     }
 

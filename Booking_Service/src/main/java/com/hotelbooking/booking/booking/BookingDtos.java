@@ -47,7 +47,10 @@ public final class BookingDtos {
             Instant holdExpiresAt) {
     }
 
-    public record CancelBookingResponse(Long bookingId, String status, boolean inventoryRestored, boolean refundRequired) {
+    /** Refund fields are null when nothing was paid (PENDING_PAYMENT cancellation). */
+    public record CancelBookingResponse(Long bookingId, String status, boolean inventoryRestored, boolean refundRequired,
+                                        Integer refundPercent, BigDecimal refundAmount, BigDecimal retainedAmount,
+                                        String refundPolicyRule) {
     }
 
     public record ApiSuccessResponse<T>(boolean success, String message, T data) {

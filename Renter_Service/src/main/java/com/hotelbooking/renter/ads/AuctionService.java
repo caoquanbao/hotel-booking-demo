@@ -32,11 +32,13 @@ public class AuctionService {
     private final JdbcTemplate jdbc;
     private final RenterProperties properties;
     private final MeterRegistry meters;
+    private final java.time.Clock clock;
 
-    public AuctionService(JdbcTemplate jdbc, RenterProperties properties, MeterRegistry meters) {
+    public AuctionService(JdbcTemplate jdbc, RenterProperties properties, MeterRegistry meters, java.time.Clock clock) {
         this.jdbc = jdbc;
         this.properties = properties;
         this.meters = meters;
+        this.clock = clock;
     }
 
     @Transactional
@@ -44,7 +46,7 @@ public class AuctionService {
         RenterProperties.Ads cfg = properties.getAds();
         int topN = request.topN() == null || request.topN() <= 0 ? cfg.getDefaultTopN() : Math.min(request.topN(), cfg.getMaxTopN());
         String city = request.city().trim();
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         double median = medianBid(city, cfg);
         BigDecimal floor = cfg.getFloorPrice();
 
@@ -97,13 +99,18 @@ public class AuctionService {
         }
         RenterProperties.Ads cfg = properties.getAds();
         String sql = """
-                SELECT c.id, c.hotel_id, c.bid_price, w.balance, h.rating, h.review_count
+                SELECT c.id, c.hotel_id, c.bid_price, w.balance, h.rating, h.review_count,
+                       c.daily_budget - COALESCE(d.spent, 0) AS daily_remaining
                 FROM campaigns c
                 JOIN campaign_wallets w ON w.campaign_id = c.id
                 JOIN hotels h ON h.hotel_id = c.hotel_id
+                LEFT JOIN campaign_daily_spend d ON d.campaign_id = c.id AND d.spend_date = ?
                 WHERE c.status = 'ACTIVE' AND c.start_time <= ? AND c.end_time >= ?
-                  AND LOWER(h.location) = LOWER(?) AND w.balance >= ?""";
-        List<Object> args = new ArrayList<>(List.of(Timestamp.from(now), Timestamp.from(now), city, cfg.getFloorPrice()));
+                  AND LOWER(h.location) = LOWER(?) AND w.balance >= ?
+                  AND c.daily_budget - COALESCE(d.spent, 0) >= ?""";
+        java.sql.Date today = java.sql.Date.valueOf(java.time.LocalDate.ofInstant(now, properties.getZone()));
+        List<Object> args = new ArrayList<>(List.of(today, Timestamp.from(now), Timestamp.from(now), city, cfg.getFloorPrice(),
+                cfg.getFloorPrice()));
         if (restriction != null) {
             sql += " AND c.id IN (" + String.join(",", Collections.nCopies(restriction.size(), "?")) + ")";
             args.addAll(restriction);
@@ -111,8 +118,8 @@ public class AuctionService {
         return jdbc.query(sql, (rs, i) -> {
             BigDecimal bid = rs.getBigDecimal(3);
             BigDecimal balance = rs.getBigDecimal(4);
-            // a campaign competes with what it can still pay: price is never above min(bid, balance)
-            BigDecimal effective = bid.min(balance);
+            // a campaign competes with what it can still pay today: price is never above min(bid, balance, daily remaining)
+            BigDecimal effective = bid.min(balance).min(rs.getBigDecimal(7));
             return new Candidate(rs.getLong(1), rs.getLong(2), bid, effective,
                     AuctionPricing.quality(rs.getDouble(5), rs.getInt(6), cfg.getUnratedHotelRating()), 0d);
         }, args.toArray());

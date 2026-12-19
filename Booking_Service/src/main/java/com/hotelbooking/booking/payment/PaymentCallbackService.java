@@ -5,6 +5,8 @@ import com.hotelbooking.booking.booking.BookingEvents;
 import com.hotelbooking.booking.booking.BookingRepository;
 import com.hotelbooking.booking.booking.BookingStatus;
 import com.hotelbooking.booking.inventory.InventoryService;
+import com.hotelbooking.booking.refund.RefundPolicy;
+import com.hotelbooking.booking.refund.RefundService;
 import com.hotelbooking.booking.review.ReviewerProfiles;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
@@ -43,10 +45,12 @@ public class PaymentCallbackService {
     private final JdbcTemplate jdbc;
     private final JsonMapper json;
     private final MeterRegistry meterRegistry;
+    private final RefundService refunds;
 
     public PaymentCallbackService(PaymentGateways gateways, PaymentRepository payments, BookingRepository bookings,
                                   InventoryService inventory, BookingEvents events, ReviewerProfiles reviewerProfiles,
-                                  PlatformTransactionManager txManager, JdbcTemplate jdbc, JsonMapper json, MeterRegistry meterRegistry) {
+                                  PlatformTransactionManager txManager, JdbcTemplate jdbc, JsonMapper json, MeterRegistry meterRegistry,
+                                  RefundService refunds) {
         this.gateways = gateways;
         this.payments = payments;
         this.bookings = bookings;
@@ -59,6 +63,7 @@ public class PaymentCallbackService {
         this.jdbc = jdbc;
         this.json = json;
         this.meterRegistry = meterRegistry;
+        this.refunds = refunds;
     }
 
     public Outcome handle(PaymentProvider provider, Map<String, String> params) {
@@ -103,8 +108,9 @@ public class PaymentCallbackService {
                     yield Outcome.DUPLICATE;
                 }
                 // Money arrived for an order we no longer honour: record it and require a refund; never revive the booking.
-                payments.markRefundPending(payment.getId(), cb.providerTxnId(), "paid after " + payment.getStatus(), now);
-                events.refundRequired(payment, "payment succeeded after the order was " + payment.getStatus());
+                RefundPolicy.Reason reason = payment.getStatus() == PaymentStatus.EXPIRED
+                        ? RefundPolicy.Reason.PAID_AFTER_EXPIRY : RefundPolicy.Reason.BOOKING_UNAVAILABLE;
+                refunds.onUnfulfilled(payment, reason, cb.providerTxnId(), "payment succeeded after the order was " + payment.getStatus(), now);
                 yield Outcome.LATE_PAYMENT_REFUND;
             }
             case PENDING -> cb.success() ? onSuccess(booking, payment, cb, now) : onFailure(booking, payment, cb, now);
@@ -121,8 +127,9 @@ public class PaymentCallbackService {
             return Outcome.CONFIRMED;
         }
         // The booking left PENDING_PAYMENT (expired or cancelled) before the money arrived.
-        payments.markRefundPending(payment.getId(), cb.providerTxnId(), "booking was " + booking.getStatus() + " when payment arrived", now);
-        events.refundRequired(payment, "booking was " + booking.getStatus() + " when payment arrived");
+        RefundPolicy.Reason reason = booking.getStatus() == BookingStatus.EXPIRED
+                ? RefundPolicy.Reason.PAID_AFTER_EXPIRY : RefundPolicy.Reason.BOOKING_UNAVAILABLE;
+        refunds.onUnfulfilled(payment, reason, cb.providerTxnId(), "booking was " + booking.getStatus() + " when payment arrived", now);
         return Outcome.LATE_PAYMENT_REFUND;
     }
 

@@ -33,12 +33,15 @@ public final class AdsDtos {
     public record ClickResult(String impressionId, Long campaignId, boolean charged, BigDecimal amount, boolean duplicate) {
     }
 
+    /** {@code totalBudget} is optional: when absent the campaign is prepaid with one daily budget (original behaviour). */
     public record CreateCampaignRequest(@NotNull Long hotelId, @NotNull BigDecimal bidPrice, @NotNull BigDecimal dailyBudget,
-                                        @NotNull Instant startTime, @NotNull Instant endTime) {
+                                        @NotNull Instant startTime, @NotNull Instant endTime, BigDecimal totalBudget) {
     }
 
+    /** remainingBudget = wallet balance (whole campaign); dailyRemaining = what may still be spent today. */
     public record CampaignResponse(Long id, Long hotelId, BigDecimal bidPrice, BigDecimal dailyBudget, String status,
-                                   Instant startTime, Instant endTime, BigDecimal remainingBudget) {
+                                   Instant startTime, Instant endTime, BigDecimal remainingBudget, BigDecimal totalBudget,
+                                   java.time.LocalDate businessDay, BigDecimal spentToday, BigDecimal dailyRemaining) {
     }
 
     public record LedgerEntry(String entryType, BigDecimal amount, BigDecimal balanceAfter, String reference, Instant createdAt) {
