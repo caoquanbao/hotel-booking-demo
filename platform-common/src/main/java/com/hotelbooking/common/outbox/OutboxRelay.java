@@ -6,6 +6,7 @@ import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.amqp.AmqpConnectException;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.core.MessageProperties;
@@ -13,6 +14,7 @@ import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
@@ -21,6 +23,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -34,6 +37,13 @@ import java.util.concurrent.atomic.AtomicLong;
  *       is not a reason to give up on an event (an earlier version marked rows FAILED after 20 attempts, about an hour
  *       of outage, and nothing ever retried them). From {@code maxAttempts} on, every failure is logged at ERROR and
  *       counted in {@code outbox.publish.stuck}; the backlog alert covers it (runbooks/outbox-backlog.md).</li>
+ *   <li>The claiming transaction runs at READ COMMITTED. At MySQL's default REPEATABLE READ the locking read also takes
+ *       gap locks on the scanned index ranges, and every new outbox row (status PENDING, published_at NULL) falls into
+ *       such a gap. While a publish was slow (broker down) the transaction stayed open and blocked every business
+ *       transaction that writes an event, so bookings and payments timed out during a RabbitMQ outage (AUDIT ARC-20).
+ *       READ COMMITTED takes record locks only: the claimed rows stay protected from other relays, inserts proceed.</li>
+ *   <li>A batch stops at the first broker connection failure or confirm timeout instead of waiting for every row in
+ *       turn, which keeps the claiming transaction short while the broker is unreachable.</li>
  * </ul>
  */
 public class OutboxRelay {
@@ -53,12 +63,23 @@ public class OutboxRelay {
                        OutboxProperties properties, MeterRegistry meterRegistry) {
         this.jdbcTemplate = jdbcTemplate;
         this.rabbitTemplate = rabbitTemplate;
-        this.transactionTemplate = transactionTemplate;
+        this.transactionTemplate = readCommitted(transactionTemplate);
         this.properties = properties;
         this.published = Counter.builder("outbox.published").description("Outbox events confirmed by the broker").register(meterRegistry);
         this.failures = Counter.builder("outbox.publish.failures").description("Failed outbox publish attempts").register(meterRegistry);
         this.stuck = Counter.builder("outbox.publish.stuck").description("Publish failures of events past maxAttempts").register(meterRegistry);
         Gauge.builder("outbox.backlog", backlog, AtomicLong::get).description("Pending outbox events").register(meterRegistry);
+    }
+
+    private static TransactionTemplate readCommitted(TransactionTemplate template) {
+        TransactionTemplate copy = new TransactionTemplate(template.getTransactionManager(), template);
+        copy.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return copy;
+    }
+
+    /** Isolation used for the claiming transaction (exposed for tests). */
+    int isolationLevel() {
+        return transactionTemplate.getIsolationLevel();
     }
 
     @Scheduled(fixedDelayString = "${platform.outbox.relay-interval-ms:500}")
@@ -117,9 +138,17 @@ public class OutboxRelay {
                 } else {
                     log.warn("Outbox publish failed id={} type={} attempt={}: {}", row.id(), row.eventType(), attempts, error);
                 }
+                if (brokerUnavailable(ex)) {
+                    // the remaining claimed rows are released untouched when this transaction commits
+                    return rows.size() == properties.getBatchSize() ? rows.size() - 1 : rows.size();
+                }
             }
         }
         return rows.size();
+    }
+
+    private static boolean brokerUnavailable(Exception ex) {
+        return ex instanceof AmqpConnectException || ex instanceof TimeoutException;
     }
 
     private void publish(Row row) throws Exception {

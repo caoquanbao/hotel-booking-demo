@@ -5,7 +5,7 @@ import tools.jackson.databind.JsonNode;
 import java.time.Instant;
 
 /**
- * Versioned envelope for every integration event (contract documented in docs/events.md).
+ * Versioned envelope for every integration event (contract and event catalogue: docs/diagrams.md section 4).
  *
  * @param eventId       unique id; consumers de-duplicate on it (delivery is at-least-once)
  * @param eventType     routing key, e.g. {@code booking.confirmed}

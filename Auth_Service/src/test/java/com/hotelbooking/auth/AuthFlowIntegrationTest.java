@@ -63,6 +63,14 @@ class AuthFlowIntegrationTest {
     // ---------------------------------------------------------------- registration & verification
 
     @Test
+    void openApiDocumentDescribesThePublicContract() throws Exception {
+        Res docs = get("/v3/api-docs", null, "203.0.113.250");
+        assertThat(docs.status()).isEqualTo(200);
+        assertThat(docs.body().get("paths").propertyNames()).contains("/api/auth/register", "/api/auth/login",
+                "/api/auth/verify-otp", "/api/auth/refresh", "/api/auth/logout", "/api/users/change-password");
+    }
+
+    @Test
     void registerVerifyEmailThenLogin() throws Exception {
         String ip = ip();
         String email = email("reg");

@@ -19,6 +19,7 @@ spring:
     password: ${RABBITMQ_PASSWORD:guest}
     publisher-confirm-type: correlated
     publisher-returns: true
+    connection-timeout: ${RABBITMQ_CONNECTION_TIMEOUT:5s}   # bounds how long one publish waits for an unreachable broker (ARC-20)
     listener:
       simple:
         acknowledge-mode: auto

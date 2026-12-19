@@ -134,10 +134,11 @@ Auth_Service/ Booking_Service/ Renter_Service/ Api_Gateway/   Spring Boot 4 / Ja
 platform-common/       outbox + relay, processed-event guard, event topology, error model, JWT and security helpers
 Notification_Service/  Node 22 / Express consumer and internal API
 infra/                 MySQL init, RabbitMQ topology, Prometheus + alerts, Grafana, OTel collector
-scripts/               generate-dev-env, smoke test, failure injection
+scripts/               generate-dev-env, smoke test, failure injection, resilience, observability check
 bench/                 dataset generator and k6 scripts
 docs/                  ADRs, diagrams, runbooks, interview guide
 AUDIT.md PROGRESS.md BENCHMARK.md FINAL_REPORT.md   findings, history, measurements, final review
+ACCEPTANCE_MATRIX.md FEATURE_PARITY.md             requirement-by-requirement evidence; comparison with the original code
 ```
 
 ## Invariants

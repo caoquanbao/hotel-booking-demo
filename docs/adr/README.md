@@ -17,8 +17,10 @@ Format: Context · Problem · Considered alternatives · Decision · Trade-offs 
 | [0011](0011-refund-policy.md) | Configurable refund policy with an audit table in Booking | Accepted |
 | [0012](0012-campaign-daily-budget.md) | Campaign daily budget as one row per business day | Accepted |
 | [0013](0013-gateway-circuit-breakers.md) | Resilience4j circuit breakers at the gateway only | Accepted |
+| [0014](0014-redis-usage-and-caching.md) | Redis for short-lived coordination, no read cache | Accepted |
+| [0015](0015-search-and-ranking.md) | Search as one aggregate query; ranking formula kept | Accepted |
+| [0016](0016-testing-strategy.md) | Testing strategy: real infrastructure for invariants, scripts for the stack | Accepted |
 
 Topics without their own ADR are covered inside the ones above: inventory concurrency and the booking state machine
 (0003), payment idempotency (0004), outbox, RabbitMQ semantics and the choreography decision (0007), wallet source of
-truth (0005), JWT strategy (0010), observability and testing in CI (0009). No cache layer was added: no measured
-need (BENCHMARK.md).
+truth (0005), JWT strategy (0010), observability (0009). Redis/caching, search/ranking and testing have their own ADRs (0014–0016).

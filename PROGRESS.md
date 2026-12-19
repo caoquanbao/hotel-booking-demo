@@ -17,6 +17,7 @@ Last updated: 2026-12-19. Branch `refactor/production-grade` (backup push target
 | M8 Tests & benchmark | done | M8 commit | failure injection (16 checks), k6 search + contention, search query fix (~50× throughput), coverage |
 | M9 Docs | done | M9 commit | README, docs/diagrams.md, ARCHITECTURE §2 rewritten to match code, INTERVIEW_GUIDE, refund alert gap fixed |
 | M10 Final review | done | M10 commit | full regression green; FINAL_REPORT.md with the 25 criteria and production gaps |
+| M15 Acceptance matrix + feature parity | done | M15 commit | ACCEPTANCE_MATRIX.md, FEATURE_PARITY.md, ERDs + 5 sequence diagrams, backup/restore + legacy-migration runbooks, ADR-0014–0016, OpenAPI tests, observability check (12) in CI; ARC-20 fixed (broker outage blocked bookings) |
 | M14 Architecture verification + review | done | M14 commit | gateway circuit breakers (Resilience4j, ADR-0013), Notification metrics, ESLint/gitleaks/shellcheck/promtool in CI, outbox never abandons events, JVM memory limits |
 | M13 Large benchmark | done | M13 commit | 10k hotels / 100k room types / 6M inventory / 1M bookings; auction 64 → 236 req/s (functional index), search 8 → 17.8 req/s (buffer pool + query), booking holds 528 req/s |
 | M12 Advanced tests | done | M12 commit | 1,000 vs 10 rooms, multi-night, one night short, 120 mixed callbacks (JUnit); crash/restart/poison/2-instance script 23/23; gateway DNS bug fixed |
@@ -93,6 +94,38 @@ Last updated: 2026-12-19. Branch `refactor/production-grade` (backup push target
   verified stay + duplicate-text penalty, `auth.user.registered` consumer idempotency, poison message → DLQ,
   VNPay/MoMo HMAC against vectors computed independently in Python, prod guard, pricing rules, dev profile boot + seed.
 * Not tested: real VNPay/MoMo endpoints (no merchant credentials).
+
+## M15 — what was done
+
+* **ACCEPTANCE_MATRIX.md**: every master-task requirement (phases 0–11, 25 criteria) and every owner request of
+  2026-12-19, with source, evidence and one of VERIFIED / IMPLEMENTED_NOT_VERIFIED / PARTIAL / BLOCKED / MISSING.
+  VERIFIED only with an automated test, an automated stack script or a recorded benchmark.
+* **FEATURE_PARITY.md**: every original endpoint and business behaviour (original commit `48a0876`) compared with the
+  current code; removed code and where the behaviour lives now. Corrected one claim while writing it: ranking scores are
+  absolute, so per-candidate scoring was already correct (AUDIT BUS-15), and the parity doc says so.
+* **Bug found by CI (ARC-20, P1)**: the M14 CI run failed in failure injection F1 (503 on the mock payment while RabbitMQ
+  was down). Root cause: the outbox relay held its claiming transaction open while `send()` waited for the unreachable
+  broker, and at REPEATABLE READ its locking read held a gap lock that every new outbox row falls into, so payment and
+  booking transactions waited on it. It was reproduced on the stack (`Lock wait timeout` on an outbox INSERT, relay
+  transaction open for more than 20 s). Earlier runs had passed by timing. Fix:
+  * the relay transaction now runs at READ COMMITTED;
+  * a batch stops at the first broker failure;
+  * the AMQP connection timeout is set to 5 s.
+  `OutboxRelayLockingTest` (real MySQL) fails on the old code with the same lock timeout. With the fix, the same INSERT
+  takes 0.13 s on the stack while the broker is down.
+* **Missing pieces completed**:
+  * ERDs for the three databases, plus sequence diagrams for auth/refresh, expiration, outbox and cancellation/refund
+    (`docs/diagrams.md` §8–12). The stale click diagram and the data ownership table were corrected.
+  * `docs/runbooks/backup-restore.md`. The procedure was exercised: dump of the 3 schemas, `booking_db` restored into a
+    scratch schema, row counts matched.
+  * `docs/runbooks/legacy-data-migration.md`, a plan only. There is no automated migration from the original shared
+    schema (it had conflicting definitions and only demo data), so the matrix marks this MISSING.
+  * ADR-0014 (Redis usage, no read cache), ADR-0015 (search and ranking), ADR-0016 (testing strategy).
+  * OpenAPI contract tests in Auth, Booking and Renter.
+  * `scripts/observability-check.sh`: Prometheus targets and rules, key metrics, the Grafana dashboard, and a
+    gateway → booking trace in Jaeger (12/12). It was added to the CI stack job.
+  * A stale `docs/events.md` reference was fixed, and the envelope field list in the docs now matches `EventEnvelope`.
+* Tests: platform-common 3 (new `OutboxRelayLockingTest` ×2), Auth +1, Booking +1, Renter +1 (OpenAPI).
 
 ## M14 — what was done
 
@@ -324,6 +357,9 @@ Owner answered the two open questions on 2026-12-19.
 
 * A payment that cannot be honoured (booking expired/cancelled) is never auto-refunded: ops get a `REFUND_REQUIRED` alert and refund manually (no provider refund API in scope). The amount follows the refund policy (100 % for unfulfilled bookings, ADR-0011).
 * (Owner, 2026-12-19) Refund policy is configurable; the shipped values are a DEMO policy: ≥48h before check-in 100 %, 24–<48h 50 %, <24h or after check-in 0 %, paid but booking expired/unavailable 100 %. Check-in time 14:00 hotel-local (assumption, configurable). Amounts round down. The retained part of a partial refund stays with the platform: no payout for cancelled bookings (no rule for sharing a cancellation fee with the hotel was given).
+* No automated migration of data from the original shared schema: the original services created conflicting tables
+  in one database (`CREATE TABLE IF NOT EXISTS`, first service to start wins) and it only held demo seed data. A plan
+  is documented (`docs/runbooks/legacy-data-migration.md`); building and testing a migrator needs a real legacy DDL.
 * (Owner, 2026-12-19) Campaign `dailyBudget` resets every business day in `renter.zone` (default Asia/Ho_Chi_Minh), no rollover. Optional `totalBudget` funds the wallet and caps the campaign; when omitted it equals the daily budget (old prepaid behaviour).
 
 * Booking statuses: keep existing `PENDING_PAYMENT, CONFIRMED, CANCELLED, COMPLETED`; add `EXPIRED`, `PAYMENT_FAILED`.

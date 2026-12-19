@@ -48,3 +48,6 @@ coverage/
 
 # Build output
 dist/
+
+# Local database dumps (docs/runbooks/backup-restore.md)
+backups/

@@ -38,6 +38,14 @@ class AdsIntegrationTest extends IntegrationTestBase {
     // ---------------------------------------------------------------- campaigns & ownership
 
     @Test
+    void openApiDocumentDescribesThePublicContract() {
+        Res docs = get("/v3/api-docs", null);
+        assertThat(docs.status()).isEqualTo(200);
+        assertThat(docs.body().get("paths").propertyNames()).contains("/ads/campaigns", "/ads/auction/run", "/ads/click",
+                "/ads/campaigns/{campaignId}/wallet", "/renter/verify", "/renter/payouts", "/api/admin/payouts/run");
+    }
+
+    @Test
     void ownerCreatesFundedCampaignAndOthersCannotTouchIt() {
         long owner = nextId();
         long hotel = hotel(owner, city(), 4.5, 10);

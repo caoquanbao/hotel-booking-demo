@@ -149,6 +149,16 @@ class CatalogInventoryReviewTest extends IntegrationTestBase {
     }
 
     @Test
+    void openApiDocumentDescribesThePublicContract() {
+        Res docs = get("/v3/api-docs", null);
+        assertThat(docs.status()).isEqualTo(200);
+        assertThat(docs.body().get("openapi").asString()).startsWith("3.");
+        assertThat(docs.body().get("paths").propertyNames()).contains("/api/customer/hotels/search", "/api/customer/bookings",
+                "/api/customer/bookings/{id}/cancel", "/api/customer/bookings/{id}/refund", "/api/customer/reviews",
+                "/api/payments/vnpay/ipn", "/api/payments/momo/ipn", "/api/v1/partners/inventory/sync", "/api/admin/refunds");
+    }
+
+    @Test
     void searchIsPublicReportsAvailabilityAndRanksByRating() {
         String city = "Search City " + UUID.randomUUID().toString().substring(0, 6);
         long good = hotel(null, city);
