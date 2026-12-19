@@ -20,3 +20,11 @@ them to the `hotel.events` exchange with publisher confirms and marks a row sent
 
 Do not delete outbox rows to "clear" the alert: that drops events other services need (bookings would never reach
 Renter's payout read model).
+
+## Events that keep failing (`outbox.publish.stuck`)
+
+Rows are never given up on: they stay `PENDING` and are retried at most every `platform.outbox.max-backoff` (5 min).
+From `platform.outbox.max-attempts` (20) on, each failure logs `still unpublished after N attempts` at ERROR and
+increments `outbox_publish_stuck_total`. Usual cause: RabbitMQ unreachable or credentials changed. Fix the broker
+connection; the rows drain by themselves. To retry immediately after the fix:
+`UPDATE outbox_events SET next_attempt_at = NOW(3) WHERE status = 'PENDING';`

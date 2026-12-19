@@ -1,0 +1,8 @@
+# Reviewed false positives (M14): test fixtures (idempotency keys) and dev/test-profile placeholder keys that never
+# reach prod (prod requires the real values from the environment). New findings still fail the CI secret scan.
+07cd779d352804f315f21b6c0ce0fd3ed887b3a0:Notification_Service/src/tests/unit/validator.test.js:generic-api-key:12
+07cd779d352804f315f21b6c0ce0fd3ed887b3a0:Notification_Service/src/tests/unit/validator.test.js:generic-api-key:18
+a0f584bf339c1c7d21e2df4a01578c4a2dcabb37:Renter_Service/src/main/resources/application.yml:generic-api-key:123
+7cd21714539d17169021f47470bcfbf640a56f15:Booking_Service/src/main/resources/application.yml:generic-api-key:163
+7cd21714539d17169021f47470bcfbf640a56f15:Booking_Service/src/main/resources/application.yml:generic-api-key:166
+5c288fa68fa6214e3238535d769ee8f63db17f59:Auth_Service/src/test/resources/application-test.yml:generic-api-key:3

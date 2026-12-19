@@ -1,6 +1,12 @@
 const RabbitMqConsumer = require("../../consumers/rabbitmq.consumer");
 const { ProviderError, ValidationError } = require("../../utils/errors");
 const { envelope, bookingConfirmation } = require("../helpers/fixtures");
+const metrics = require("../../utils/metrics");
+
+async function count(outcome) {
+  const m = (await metrics.messages.get()).values.find((v) => v.labels.outcome === outcome);
+  return m ? m.value : 0;
+}
 
 function message(body, headers = {}) {
   return { content: Buffer.from(typeof body === "string" ? body : JSON.stringify(body)), properties: { headers, contentType: "application/json" } };
@@ -58,5 +64,22 @@ describe("RabbitMqConsumer.handle", () => {
     await c.handle(ch, message(envelope(bookingConfirmation()), { "x-notification-attempt": 3 }));
     expect(ch.nack).toHaveBeenCalledTimes(1);
     expect(ch.sendToQueue).toHaveBeenCalledTimes(2);
+  });
+
+  test("every outcome is counted for Prometheus", async () => {
+    const before = { delivered: await count("delivered"), duplicate: await count("duplicate"),
+      retry: await count("retry_scheduled"), dead: await count("dead_lettered") };
+    const ch = fakeChannel();
+    await consumer(async () => ({ status: "SENT" })).handle(ch, message(envelope(bookingConfirmation())));
+    await consumer(async () => ({ duplicated: true })).handle(ch, message(envelope(bookingConfirmation())));
+    await consumer(async () => { throw new ProviderError("down"); }).handle(ch, message(envelope(bookingConfirmation())));
+    await consumer(async () => ({})).handle(ch, message("not json"));
+    expect(await count("delivered")).toBe(before.delivered + 1);
+    expect(await count("duplicate")).toBe(before.duplicate + 1);
+    expect(await count("retry_scheduled")).toBe(before.retry + 1);
+    expect(await count("dead_lettered")).toBe(before.dead + 1);
+    const text = await metrics.registry.metrics();
+    expect(text).toContain("notification_message_processing_seconds_bucket");
+    expect(text).toContain("process_cpu_seconds_total");
   });
 });

@@ -46,6 +46,21 @@ jobs:
             Api_Gateway/target/api-gateway.jar
           retention-days: 3
 
+  static-checks:
+    name: Secret scan (full history), shellcheck, Prometheus rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks (reviewed false positives in .gitleaksignore)
+        run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.21.2 git /repo --no-banner --redact
+      - name: shellcheck
+        run: docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:v0.10.0 -x -S warning scripts/*.sh bench/*.sh infra/mysql/init/*.sh infra/rabbitmq/*.sh
+      - name: promtool check (scrape config + alert rules)
+        run: docker run --rm -v "$PWD/infra/prometheus:/etc/prometheus" --entrypoint promtool prom/prometheus:v3.1.0 check config /etc/prometheus/prometheus.yml
+
   notification:
     name: Notification service (jest + Testcontainers)
     runs-on: ubuntu-latest
@@ -61,13 +76,15 @@ jobs:
           cache: npm
           cache-dependency-path: Notification_Service/package-lock.json
       - run: npm ci
+      - name: ESLint
+        run: npm run lint
       - run: npm test
       - name: Audit runtime dependencies
         run: npm audit --omit=dev --audit-level=high
 
   compose-smoke:
     name: Images + full-stack smoke test through the gateway
-    needs: [ java, notification ]
+    needs: [ java, notification, static-checks ]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

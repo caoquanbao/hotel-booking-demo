@@ -30,8 +30,10 @@ import java.util.concurrent.atomic.AtomicLong;
  *       concurrently without publishing the same row twice in parallel.</li>
  *   <li>Each message is persistent and waits for a broker publisher confirm before the row is marked SENT.
  *       A crash between confirm and commit re-publishes the row: delivery is at-least-once, consumers de-duplicate.</li>
- *   <li>Failures back off exponentially (capped) and the row stays PENDING; after {@code maxAttempts} it becomes FAILED
- *       and is visible in metrics ({@code outbox.failed}) for manual replay.</li>
+ *   <li>Failures back off exponentially up to {@code maxBackoff} and the row always stays PENDING: a broker outage
+ *       is not a reason to give up on an event (an earlier version marked rows FAILED after 20 attempts, about an hour
+ *       of outage, and nothing ever retried them). From {@code maxAttempts} on, every failure is logged at ERROR and
+ *       counted in {@code outbox.publish.stuck}; the backlog alert covers it (runbooks/outbox-backlog.md).</li>
  * </ul>
  */
 public class OutboxRelay {
@@ -44,6 +46,7 @@ public class OutboxRelay {
     private final OutboxProperties properties;
     private final Counter published;
     private final Counter failures;
+    private final Counter stuck;
     private final AtomicLong backlog = new AtomicLong();
 
     public OutboxRelay(JdbcTemplate jdbcTemplate, RabbitTemplate rabbitTemplate, TransactionTemplate transactionTemplate,
@@ -54,6 +57,7 @@ public class OutboxRelay {
         this.properties = properties;
         this.published = Counter.builder("outbox.published").description("Outbox events confirmed by the broker").register(meterRegistry);
         this.failures = Counter.builder("outbox.publish.failures").description("Failed outbox publish attempts").register(meterRegistry);
+        this.stuck = Counter.builder("outbox.publish.stuck").description("Publish failures of events past maxAttempts").register(meterRegistry);
         Gauge.builder("outbox.backlog", backlog, AtomicLong::get).description("Pending outbox events").register(meterRegistry);
     }
 
@@ -102,12 +106,17 @@ public class OutboxRelay {
                 failures.increment();
                 int attempts = row.attempts() + 1;
                 long backoffSeconds = Math.min(properties.getMaxBackoff().toSeconds(), (long) Math.pow(2, Math.min(attempts, 16)));
-                String status = attempts >= properties.getMaxAttempts() ? "FAILED" : "PENDING";
                 String error = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
-                jdbcTemplate.update("UPDATE outbox_events SET attempts = ?, status = ?, next_attempt_at = ?, last_error = ? WHERE id = ?",
-                        attempts, status, Timestamp.from(Instant.now().plusSeconds(backoffSeconds)),
+                jdbcTemplate.update("UPDATE outbox_events SET attempts = ?, status = 'PENDING', next_attempt_at = ?, last_error = ? WHERE id = ?",
+                        attempts, Timestamp.from(Instant.now().plusSeconds(backoffSeconds)),
                         error.length() > 500 ? error.substring(0, 500) : error, row.id());
-                log.warn("Outbox publish failed id={} type={} attempt={} status={}: {}", row.id(), row.eventType(), attempts, status, error);
+                if (attempts >= properties.getMaxAttempts()) {
+                    stuck.increment();
+                    log.error("Outbox event id={} type={} still unpublished after {} attempts, next try in {}s: {}",
+                            row.id(), row.eventType(), attempts, backoffSeconds, error);
+                } else {
+                    log.warn("Outbox publish failed id={} type={} attempt={}: {}", row.id(), row.eventType(), attempts, error);
+                }
             }
         }
         return rows.size();

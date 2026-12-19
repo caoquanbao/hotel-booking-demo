@@ -58,5 +58,8 @@ describe("internal HTTP API", () => {
     const ready = await request(app).get("/health/ready").expect(503);
     expect(ready.body.checks.rabbitmq).toBe("DOWN");
     await request(app).get("/nope").expect(404);
+    const metricsRes = await request(app).get("/metrics").expect(200);
+    expect(metricsRes.text).toContain("notification_messages_total");
+    expect(metricsRes.text).toContain('application="notification-service"');
   });
 });

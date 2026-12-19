@@ -6,6 +6,7 @@
 # Requires: curl, jq, docker compose. Uses only seeded demo accounts; no real payment, e-mail or Telegram.
 set -euo pipefail
 
+# shellcheck source=scripts/lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
 
 echo "Smoke test against $BASE"

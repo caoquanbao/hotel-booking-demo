@@ -32,6 +32,10 @@ spring:
                     key-resolver: "#{@ipKeyResolver}"
                     redis-rate-limiter.replenishRate: ${RATE_LIMIT_AUTH_PER_SECOND:1}
                     redis-rate-limiter.burstCapacity: ${RATE_LIMIT_AUTH_BURST:10}
+                - name: CircuitBreaker
+                  args:
+                    name: auth
+                    fallbackUri: forward:/fallback/auth
             - id: auth
               order: 10
               uri: ${AUTH_SERVICE_URL:http://localhost:8080}
@@ -43,6 +47,10 @@ spring:
                     key-resolver: "#{@ipKeyResolver}"
                     redis-rate-limiter.replenishRate: ${RATE_LIMIT_DEFAULT_PER_SECOND:20}
                     redis-rate-limiter.burstCapacity: ${RATE_LIMIT_DEFAULT_BURST:40}
+                - name: CircuitBreaker
+                  args:
+                    name: auth
+                    fallbackUri: forward:/fallback/auth
             # ---------------------------------------------------------------- Booking (8081)
             - id: booking-search
               order: 0
@@ -55,12 +63,21 @@ spring:
                     key-resolver: "#{@ipKeyResolver}"
                     redis-rate-limiter.replenishRate: ${RATE_LIMIT_SEARCH_PER_SECOND:10}
                     redis-rate-limiter.burstCapacity: ${RATE_LIMIT_SEARCH_BURST:20}
+                - name: CircuitBreaker
+                  args:
+                    name: booking
+                    fallbackUri: forward:/fallback/booking
             # payment provider IPNs: never rate limited (a dropped IPN delays a confirmation); verified by signature
             - id: booking-payments
               order: 0
               uri: ${BOOKING_SERVICE_URL:http://localhost:8081}
               predicates:
                 - Path=/api/payments/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: booking
+                    fallbackUri: forward:/fallback/booking
             - id: booking
               order: 10
               uri: ${BOOKING_SERVICE_URL:http://localhost:8081}
@@ -72,6 +89,10 @@ spring:
                     key-resolver: "#{@ipKeyResolver}"
                     redis-rate-limiter.replenishRate: ${RATE_LIMIT_DEFAULT_PER_SECOND:20}
                     redis-rate-limiter.burstCapacity: ${RATE_LIMIT_DEFAULT_BURST:40}
+                - name: CircuitBreaker
+                  args:
+                    name: booking
+                    fallbackUri: forward:/fallback/booking
             # ---------------------------------------------------------------- Renter (8082)
             - id: renter-ads-public
               order: 0
@@ -84,6 +105,10 @@ spring:
                     key-resolver: "#{@ipKeyResolver}"
                     redis-rate-limiter.replenishRate: ${RATE_LIMIT_ADS_PER_SECOND:10}
                     redis-rate-limiter.burstCapacity: ${RATE_LIMIT_ADS_BURST:20}
+                - name: CircuitBreaker
+                  args:
+                    name: renter
+                    fallbackUri: forward:/fallback/renter
             - id: renter
               order: 10
               uri: ${RENTER_SERVICE_URL:http://localhost:8082}
@@ -95,6 +120,10 @@ spring:
                     key-resolver: "#{@ipKeyResolver}"
                     redis-rate-limiter.replenishRate: ${RATE_LIMIT_DEFAULT_PER_SECOND:20}
                     redis-rate-limiter.burstCapacity: ${RATE_LIMIT_DEFAULT_BURST:40}
+                - name: CircuitBreaker
+                  args:
+                    name: renter
+                    fallbackUri: forward:/fallback/renter
   threads:
     virtual:
       enabled: true
@@ -116,7 +145,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,prometheus,metrics,gateway
+        include: health,info,prometheus,metrics,gateway,circuitbreakers
   endpoint:
     gateway:
       access: read-only

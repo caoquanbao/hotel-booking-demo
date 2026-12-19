@@ -22,6 +22,8 @@ import java.util.regex.Pattern;
 public class EdgeFilters {
 
     public static final String CORRELATION_HEADER = "X-Correlation-Id";
+    /** Exchange attribute with the path the client asked for (the fallback controller sees its own forward path). */
+    public static final String CLIENT_PATH_ATTR = "gateway.clientPath";
     private static final Pattern SAFE_ID = Pattern.compile("[A-Za-z0-9._-]{1,64}");
     private static final Logger access = LoggerFactory.getLogger("gateway.access");
 
@@ -52,6 +54,7 @@ public class EdgeFilters {
                 h.set(CORRELATION_HEADER, correlationId);
             }).build();
             exchange.getResponse().getHeaders().set(CORRELATION_HEADER, correlationId);
+            exchange.getAttributes().put(CLIENT_PATH_ATTR, exchange.getRequest().getPath().value());
             ServerWebExchange mutated = exchange.mutate().request(request).build();
             return chain.filter(mutated).doFinally(signal -> access.info("{} {} {} {}ms cid={}",
                     request.getMethod(), request.getPath().value(),   // path only: query strings may carry tokens

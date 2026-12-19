@@ -45,3 +45,17 @@ groups:
         annotations:
           summary: "{{ $labels.service }} returns more than 5% server errors"
           runbook: docs/runbooks/service-down.md
+      - alert: CircuitBreakerOpen
+        expr: max by (name) (resilience4j_circuitbreaker_state{state=~"open|forced_open"}) == 1
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Gateway circuit breaker for {{ $labels.name }} is open: the service is failing or unreachable"
+          runbook: docs/runbooks/service-down.md
+      - alert: NotificationRetriesHigh
+        expr: sum(rate(notification_messages_total{outcome="retry_scheduled"}[10m])) > 0.1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Notification deliveries keep failing and are being retried (provider or Redis problem)"
+          runbook: docs/runbooks/dead-letter-queues.md

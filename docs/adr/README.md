@@ -16,6 +16,7 @@ Format: Context · Problem · Considered alternatives · Decision · Trade-offs 
 | [0010](0010-jwt-and-service-authentication.md) | RS256 JWT with JWKS, refresh rotation, client-credentials service tokens | Accepted |
 | [0011](0011-refund-policy.md) | Configurable refund policy with an audit table in Booking | Accepted |
 | [0012](0012-campaign-daily-budget.md) | Campaign daily budget as one row per business day | Accepted |
+| [0013](0013-gateway-circuit-breakers.md) | Resilience4j circuit breakers at the gateway only | Accepted |
 
 Topics without their own ADR are covered inside the ones above: inventory concurrency and the booking state machine
 (0003), payment idempotency (0004), outbox, RabbitMQ semantics and the choreography decision (0007), wallet source of

@@ -17,6 +17,7 @@ Last updated: 2026-12-19. Branch `refactor/production-grade` (backup push target
 | M8 Tests & benchmark | done | M8 commit | failure injection (16 checks), k6 search + contention, search query fix (~50× throughput), coverage |
 | M9 Docs | done | M9 commit | README, docs/diagrams.md, ARCHITECTURE §2 rewritten to match code, INTERVIEW_GUIDE, refund alert gap fixed |
 | M10 Final review | done | M10 commit | full regression green; FINAL_REPORT.md with the 25 criteria and production gaps |
+| M14 Architecture verification + review | done | M14 commit | gateway circuit breakers (Resilience4j, ADR-0013), Notification metrics, ESLint/gitleaks/shellcheck/promtool in CI, outbox never abandons events, JVM memory limits |
 | M13 Large benchmark | done | M13 commit | 10k hotels / 100k room types / 6M inventory / 1M bookings; auction 64 → 236 req/s (functional index), search 8 → 17.8 req/s (buffer pool + query), booking holds 528 req/s |
 | M12 Advanced tests | done | M12 commit | 1,000 vs 10 rooms, multi-night, one night short, 120 mixed callbacks (JUnit); crash/restart/poison/2-instance script 23/23; gateway DNS bug fixed |
 | M11 Owner decisions: daily budget + refund policy | done | M11 commit | per-day spend rows (ADR-0012), configurable demo refund policy + refunds audit table (ADR-0011); Booking 42, Renter 21 tests |
@@ -92,6 +93,26 @@ Last updated: 2026-12-19. Branch `refactor/production-grade` (backup push target
   verified stay + duplicate-text penalty, `auth.user.registered` consumer idempotency, poison message → DLQ,
   VNPay/MoMo HMAC against vectors computed independently in Python, prod guard, pricing rules, dev profile boot + seed.
 * Not tested: real VNPay/MoMo endpoints (no merchant credentials).
+
+## M14 — what was done
+
+* **Resilience4j** (ADR-0013): one breaker per upstream on every gateway route, JSON 503 fallback, metrics + alert.
+  `GatewayCircuitBreakerTest` (dead upstream → open → short-circuit → recovery). Verified live with Renter stopped.
+* **Notification metrics**: `prom-client`, `GET /metrics` (default process metrics, `notification_messages_total{outcome}`,
+  processing histogram); Prometheus job `notification`; alerts `CircuitBreakerOpen`, `NotificationRetriesHigh`
+  (promtool: 8 rules OK). Node tests 37.
+* **Static checks in CI** (new `static-checks` job): gitleaks over the full history (6 findings, all reviewed false
+  positives in my own commits: test fixtures and dev/test-profile placeholder keys, listed in `.gitleaksignore`; no real
+  credential found, nothing to rotate), shellcheck on all scripts, promtool. ESLint (recommended rules) in the
+  notification job: 0 problems.
+* **Verified working on the live stack**: Prometheus scrapes all 7 targets (auth, booking, renter, gateway,
+  notification, rabbitmq ×2) and has outbox, breaker and notification series; Jaeger receives traces from api-gateway,
+  auth, booking and renter (13 multi-service traces after one smoke run, with `TRACING_EXPORT_ENABLED=true`); Grafana
+  healthy; smoke 18/18.
+* **Review fixes**: ARC-17 outbox gave up on events after ~1 h of broker outage (now never; regression test fails on the
+  old code); ARC-18 no container memory limits with `MaxRAMPercentage=75`. Documented ARC-19 (async hop not traced).
+* `bench/cleanup-*.sql` removes the benchmark rows (the bench ads otherwise win every Hanoi auction and the smoke
+  test's ad check fails).
 
 ## M13 — what was done
 

@@ -1,3 +1,4 @@
+const metrics = require("../utils/metrics");
 const amqplib = require("amqplib");
 const env = require("../config/env");
 const logger = require("../utils/logger");
@@ -140,7 +141,12 @@ class RabbitMqConsumer {
 
   async handle(channel, msg) {
     const attempt = Number((msg.properties.headers || {})[ATTEMPT_HEADER] || 1);
+    const stopTimer = metrics.processing.startTimer();
     const decision = await this.process(msg);
+    const outcome = decision.outcome === "ack" ? (decision.duplicated ? "duplicate" : "delivered")
+      : decision.outcome === "retry" && attempt < this.maxDeliveries ? "retry_scheduled" : "dead_lettered";
+    stopTimer({ outcome });
+    metrics.messages.inc({ outcome });
     try {
       if (decision.outcome === "ack") {
         channel.ack(msg);
