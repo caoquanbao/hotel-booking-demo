@@ -26,10 +26,17 @@ No requirement is dropped by the reordering.
 | **M8** Test depth & benchmark | 6.x, 8.x | Search optimisation (batch queries, pagination, indexes), dataset generator, k6 scripts, E2E script, failure-injection tests, JaCoCo/jest coverage | BENCHMARK.md with measured numbers |
 | **M9** Docs & portfolio | 10.x | README, Mermaid diagrams, ADRs, INTERVIEW_GUIDE, demo script | Diagrams cross-checked with code |
 | **M10** Independent review | 11.x | Full regression, FINAL_REPORT.md | FINAL_REPORT.md |
+| **M11** Owner decisions (2026-12-19) | 5.3, 2.4 | Daily campaign budget per business day; configurable demo refund policy + refunds audit (ADR-0011/0012) | `DailyBudgetTest`, `RefundIntegrationTest` |
+| **M12** Advanced tests | 8.4, 8.5 | 1,000 vs 10 rooms, multi-night, 100 callbacks; crash/restart/poison/2-instance script | `AdvancedConcurrencyTest`, `resilience-test.sh` |
+| **M13** Large benchmark | 6.5, 6.6 | 10k hotels / 100k room types / 1M bookings; fixes found | BENCHMARK.md §3 |
+| **M14** Architecture verification | 4.5, 9.x, 11 | Resilience4j at the gateway, Notification metrics, static checks in CI, review fixes | `GatewayCircuitBreakerTest`, CI |
+| **M15** Acceptance evidence | 11, owner request | ACCEPTANCE_MATRIX.md, FEATURE_PARITY.md, missing docs, observability check, ARC-20 fix | `OutboxRelayLockingTest`, `observability-check.sh` |
+| **M16** Final regression + delivery | 11.4, 11.5 | Fresh-stack regression, final docs, PR text (no PR) | FINAL_REPORT.md §1 |
 
 ## Acceptance criteria (from the master task, §12)
 
-Each criterion is tracked in `PROGRESS.md` with status Implemented / Tested / Verified / Partial / Blocked / Not implemented.
+Each criterion and every phase requirement is tracked in `ACCEPTANCE_MATRIX.md` with status VERIFIED /
+IMPLEMENTED_NOT_VERIFIED / PARTIAL / BLOCKED / MISSING and its evidence.
 
 1. No verified, unhandled P0. 2. No negative room quantity. 3. No overselling under concurrency.
 4. No partial reservation. 5. Expired booking releases inventory exactly once. 6. Payment callback authenticated

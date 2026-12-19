@@ -30,7 +30,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  client((Client)) --> gw[API Gateway :8000\nSpring Cloud Gateway\nJWT check · Redis rate limit · correlation id · CORS]
+  client((Client)) --> gw[API Gateway :8000\nSpring Cloud Gateway\nJWT check · Redis rate limit · circuit breakers · correlation id · CORS]
   gw --> auth[Auth :8080]
   gw --> booking[Booking :8081]
   gw --> renter[Renter :8082]
@@ -56,10 +56,10 @@ the source of truth for inventory and wallets.
 | Service | Owns (database) | Main responsibilities |
 |---------|-----------------|-----------------------|
 | Auth | `auth_db`: users, refresh_tokens, login_otps, password_reset_tokens, email_verification_tokens, security_events, outbox_events, processed_events, scheduler_locks | Registration, login + OTP challenge, refresh rotation with reuse detection, password flows, RS256 JWT + JWKS, client-credentials tokens (service clients configured from the environment) |
-| Booking | `booking_db`: hotels, room_types, room_inventory (authoritative stock), bookings, payments, payment_callbacks, reviews, reviewer_profiles, hotel_rating_summary, inventory_sync_requests, outbox_events, processed_events, scheduler_locks | Catalogue, search & ranking, booking lifecycle and jobs (expiry, completion), pricing + commission snapshot, payment callbacks, reviews & trust score, partner inventory sync (`/api/v1/partners/inventory/sync`, ADR-0003) |
-| Renter | `renter_db`: hotels and booking_records (read models from events), owner_notifications, campaigns, campaign_wallets, wallet_ledger, ad_impressions, ads_click_log, ads_auction_stats, hotel_payouts, payout_lines, renter_verifications, outbox_events, processed_events, scheduler_locks | Owner notifications, ad campaigns + wallet ledger, server-side auction and click charging, payouts, partner verification (KYC encrypted with AES-256-GCM) |
+| Booking | `booking_db`: hotels, room_types, room_inventory (authoritative stock), bookings, payments, payment_callbacks, refunds, reviews, reviewer_profiles, hotel_rating_summary, inventory_sync_requests, outbox_events, processed_events, scheduler_locks | Catalogue, search & ranking, booking lifecycle and jobs (expiry, completion), pricing + commission snapshot, payment callbacks, configurable refund policy + refund audit (ADR-0011), reviews & trust score, partner inventory sync (`/api/v1/partners/inventory/sync`, ADR-0003) |
+| Renter | `renter_db`: hotels and booking_records (read models from events), owner_notifications, campaigns, campaign_wallets, campaign_daily_spend, wallet_ledger, ad_impressions, ads_click_log, ads_auction_stats, hotel_payouts, payout_lines, renter_verifications, outbox_events, processed_events, scheduler_locks | Owner notifications, ad campaigns + wallet ledger, server-side auction and click charging, payouts, partner verification (KYC encrypted with AES-256-GCM) |
 | Notification | Redis keys only | Render and deliver e-mail/Telegram (dry-run unless enabled) from `notification.requested` events, retry queue + DLQ, idempotency |
-| Gateway | none | Routing, edge JWT validation, rate limits, header hygiene (ADR-0008) |
+| Gateway | none | Routing, edge JWT validation, rate limits, header hygiene (ADR-0008), one Resilience4j circuit breaker per upstream with a JSON 503 fallback (ADR-0013) |
 
 Rule: a service never reads or writes another service's database (invariant 10). Data needed across boundaries travels
 in versioned events and is kept as a read model (ADR-0001, ADR-0007). Event catalogue: [docs/diagrams.md §4](docs/diagrams.md#4-events).
@@ -77,8 +77,14 @@ in versioned events and is kept as a read model (ADR-0001, ADR-0007). Event cata
   only by the transition that wins (exactly once).
 * **Side effects** — only via outbox events after commit; a failing consumer never rolls back business state
   (verified by `scripts/failure-injection.sh`).
-* **Ads** — the auction prices impressions server-side (GSP on bid × quality, capped by wallet balance); a click redeems
-  the impression once and charges the wallet with a conditional UPDATE + unique ledger row (ADR-0005).
+* **Ads** — the auction prices impressions server-side (GSP on bid × quality, capped by wallet balance and by what is left
+  of today's daily budget); a click redeems the impression once, locks the wallet row, adds to the `campaign_daily_spend`
+  row of the business day (`renter.zone`, default Asia/Ho_Chi_Minh, no rollover) and charges the wallet with a conditional
+  UPDATE + unique ledger row (ADR-0005, ADR-0012).
+* **Cancellation and refunds** — a cancel releases the nights once; for a paid booking `RefundPolicy` computes the refund
+  from the configured tiers (demo: ≥48 h 100 %, 24–48 h 50 %, otherwise 0 %; unfulfilled paid bookings 100 %), writes one
+  `refunds` row per payment (never above the paid amount) and an ops alert. Paying the money back is manual (no provider
+  refund API). Cancelled bookings never become payout-eligible (ADR-0011).
 * **Payouts** — Renter keeps `booking_records` from booking events; a monthly job (DB lock) creates one payout per hotel
   with one line per eligible booking (`COMPLETED`, check-out at least 7 days ago); admins mark payouts paid with the bank
   reference (ADR-0006).
@@ -88,6 +94,11 @@ in versioned events and is kept as a read model (ADR-0001, ADR-0007). Event cata
 * Security: RS256 JWT from Auth, verified by every service and the gateway against JWKS (issuer, audience, expiry);
   roles and ownership checked in the services. Mock payments and simulated payouts exist only in `dev`/`test`;
   `prod` refuses to start with them.
-* Observability: JSON logs with correlation id, Micrometer metrics on `/actuator/prometheus`, OTLP traces via the
-  collector to Jaeger, Prometheus alert rules with runbooks (ADR-0009).
-* Delivery: non-root images, compose with healthchecks, GitHub Actions running tests, smoke test and failure injection.
+* Observability: JSON logs with correlation id and trace id, Micrometer metrics on `/actuator/prometheus` and prom-client
+  metrics on Notification `/metrics`, OTLP traces via the collector to Jaeger (HTTP hops only; the RabbitMQ hop and
+  Notification are not traced, AUDIT ARC-19), Prometheus alert rules with runbooks (ADR-0009).
+* Outbox relay: claims rows at READ COMMITTED with `SKIP LOCKED`, so a slow or unreachable broker never blocks business
+  transactions (AUDIT ARC-20); events stay `PENDING` with capped backoff until delivered.
+* Delivery: non-root images with memory limits, compose with healthchecks, GitHub Actions running unit/integration tests,
+  static checks (gitleaks, shellcheck, promtool, ESLint) and, against the whole stack, the smoke test, failure injection,
+  crash/restart resilience and the observability check.

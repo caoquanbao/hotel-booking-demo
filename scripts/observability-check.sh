@@ -19,9 +19,13 @@ prom() { curl -sf "$PROM/api/v1/query" --data-urlencode "query=$1" | jq -r '.dat
 
 echo "O1 Prometheus targets and rules"
 curl -sf "$PROM/-/ready" >/dev/null || fail "Prometheus is not reachable at $PROM (start with --profile observability)"
+all_up() {
+  curl -sf "$PROM/api/v1/targets" \
+    | jq -e '[.data.activeTargets[]] | length >= 7 and all(.health == "up")' >/dev/null
+}
+# a container restarted just before (e.g. by resilience-test.sh) stays "down" until its next scrape
+wait_until 90 "all scrape targets up (see $PROM/targets)" all_up
 targets=$(curl -sf "$PROM/api/v1/targets" | jq '[.data.activeTargets[]] | length')
-down=$(curl -sf "$PROM/api/v1/targets" | jq -r '[.data.activeTargets[] | select(.health != "up") | .labels.job] | join(",")')
-[[ $targets -ge 7 && -z $down ]] || fail "all scrape targets up (targets=$targets, down=[$down])"
 ok "$targets scrape targets, all up"
 rules=$(curl -sf "$PROM/api/v1/rules" | jq '[.data.groups[].rules[]] | length')
 [[ $rules -ge 8 ]] || fail "alert rules loaded ($rules)"

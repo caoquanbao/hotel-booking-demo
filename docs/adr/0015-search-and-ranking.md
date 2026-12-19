@@ -19,7 +19,9 @@ How can search be made efficient and correct without changing the ranking that u
 ## Decision
 * `SearchService` runs one statement. A LATERAL aggregate over `room_inventory` for `[checkIn, checkOut]` returns, per
   room type, the minimum free rooms, stop-sell, closed-to-arrival, closed-to-departure, min-stay and max-stay, plus the
-  rating and booking count. A functional index on `LOWER(location)` serves the city filter (M13).
+  rating and booking count. The city filter stays `location LIKE '%city%'`, as in the original API, so it
+  cannot use an index. (The functional index on `LOWER(location)` added in M13 belongs to Renter's auction query, not to
+  search.)
 * `OrganicRanking` keeps the original formulas and weights (trust 0.4 …). Each factor is normalised **absolutely**
   (rating/5, log10(bookings+1)/4, exp(−0.3·km), a Gaussian price match), so scoring candidates one at a time already
   gives the correct order. The audit claim was checked and not confirmed (AUDIT BUS-15).

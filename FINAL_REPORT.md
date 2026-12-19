@@ -1,152 +1,180 @@
 # FINAL REPORT
 
-Branch `refactor/production-grade`, milestones M0–M10, review date 2026-12-18. This report covers what was changed,
-how each acceptance criterion was checked, and what is still missing. **The system is not production-ready.** It is a
-well-tested portfolio backend that runs locally. Section 5 lists what a real deployment still needs.
+Branch `refactor/production-grade`, milestones M0–M16. Final review date: 2026-12-19. This report covers what changed, how
+each requirement was checked, and what is still missing. **The system is not production-ready.** It is a tested
+portfolio backend that runs locally and in CI. Section 6 lists what a real deployment still needs.
 
-Status words used below:
+Requirement-by-requirement evidence is in [ACCEPTANCE_MATRIX.md](ACCEPTANCE_MATRIX.md). The comparison with the
+original code is in [FEATURE_PARITY.md](FEATURE_PARITY.md). This report summarises both. The status words are the
+matrix's: VERIFIED, IMPLEMENTED_NOT_VERIFIED, PARTIAL, BLOCKED, MISSING.
 
-- **Verified**: checked end to end on the running stack, or in CI.
-- **Tested**: covered by automated tests that pass.
-- **Implemented**: present in code and reviewed, without a dedicated test.
-- **Partial**: some of the criterion holds; the gap is stated.
-
-## 1. Final regression (M10, same commit as this report)
+## 1. Final regression (M16)
 
 | Check | Command | Result |
 |---|---|---|
-| Java build + all tests (Testcontainers MySQL 8.4, Redis, RabbitMQ) | `mvn -B clean verify` | BUILD SUCCESS: Auth 23, Booking 31, Renter 18, Gateway 5 tests, 0 failures |
-| Notification tests (incl. RabbitMQ + Redis containers) | `npm test` | 36 passed |
-| Runtime dependency audit | `npm audit --omit=dev` | 0 vulnerabilities (18 moderate remain in dev-only test tooling) |
-| Fresh stack | `docker compose down -v && docker compose up -d --wait` | all 8 containers healthy |
-| End-to-end through the gateway | `scripts/smoke-test.sh` | 18/18 |
+| Java build + all tests (Testcontainers MySQL 8.4, Redis 7, RabbitMQ 3.13) | `mvn -B clean verify` | BUILD SUCCESS. Tests: platform-common 3, Auth 24, Booking 47, Renter 22, Gateway 6. Total 102, 0 failures, 0 skipped. Run on the M15 code; M16 changes no Java code |
+| Notification tests (incl. RabbitMQ + Redis containers) | `npm test` | 37 passed (9 suites) |
+| Notification lint | `npm run lint` (ESLint 9) | 0 problems |
+| Runtime dependency audit | `npm audit --omit=dev` | 0 vulnerabilities. 18 moderate remain in dev-only test tooling |
+| Fresh stack | `docker compose --profile observability down -v`, rebuild all images, `up --wait` | all containers healthy |
+| End to end through the gateway | `scripts/smoke-test.sh` | 18/18 |
 | Dependency outages | `scripts/failure-injection.sh` | 16/16 |
-| Refund alert end to end | cancel a paid booking through the gateway | `REFUND_REQUIRED` (Telegram, dry-run) and `BOOKING_CANCELLED` (e-mail, dry-run) delivered by Notification |
-| CI on GitHub | `.github/workflows/ci.yml` | M7 run green on all three jobs (tests, Node tests + audit, images + smoke). Later pushes add failure injection to the same job. |
+| Crashes, restarts, duplicates, poison events, 2 instances | `scripts/resilience-test.sh` | 23/23 |
+| Telemetry actually collected | `scripts/observability-check.sh` | 12/12 after one fix: right after the resilience run, one scrape target was still marked down; the check now waits for the next scrape |
+| GitHub Actions | `.github/workflows/ci.yml`, 4 jobs | M11–M13 green. M14 failed in failure injection, which exposed ARC-20 (fixed in M15). M15: everything passed except the new observability step (timing, fixed in M16). Section 1.1 |
 
-Line / branch coverage:
+### 1.1 CI runs on the backup branch
+
+| Commit | Java | Node | Static checks | Stack (smoke, failure, resilience, observability) |
+|---|---|---|---|---|
+| 978d04c (M13) | pass | pass | — | pass |
+| 15426b5 (M14) | pass | pass | pass | **fail**: F1, a 503 on payment while RabbitMQ was down. Root cause ARC-20 |
+| 4bc3ec1 (M15) | pass | pass | pass | smoke, failure injection (ARC-20 fixed) and resilience pass; the new observability step failed because the just-recreated gateway was still marked down before its next scrape, the same timing seen locally and fixed in M16 |
+| M16 | | | | result recorded after the push (PROGRESS.md M16) |
+
+### 1.2 Coverage (JaCoCo line / branch, Jest)
 
 | Module | Line | Branch |
 |---|---|---|
 | Auth | 80.3 % | 58.7 % |
-| Booking | 83.9 % | 59.1 % |
-| Renter | 89.2 % | 70.2 % |
-| Gateway | 95.4 % | 66.7 % |
-| Notification | 93.1 % | 78.0 % |
+| Booking | 85.1 % | 63.7 % |
+| Renter | 89.4 % | 70.4 % |
+| Gateway | 96.5 % | 62.5 % |
+| platform-common (own tests only; mostly exercised through the services) | 21.9 % | 16.7 % |
+| Notification | 93.2 % | 78.5 % |
 
-`platform-common` has no tests of its own; it is exercised through the services.
+## 2. Acceptance criteria (summary of ACCEPTANCE_MATRIX §1)
 
-## 2. Acceptance criteria
+| Status | Criteria |
+|---|---|
+| VERIFIED (21) | 1 no open P0 · 2 no negative rooms · 3 no overselling · 4 no partial reservation · 5 expiry releases once · 6 callbacks authenticated + idempotent · 7 notification failure loses nothing · 8 wallet never negative · 9 no double deduction · 10 ledger reconciles · 11 no duplicate payout · 12 DB ownership · 13 no cross-DB access · 14 Flyway · 15 gateway · 16 retry + DLQ · 17 outbox + consumer idempotency · 18 authn/authz · 19 compose · 20 CI · 23 real results |
+| PARTIAL (2) | 21 metrics and tracing: HTTP traces only; the RabbitMQ hop and Notification are not traced (ARC-19). 24 no feature lost: every feature is present, but Google login cannot be tested without credentials |
+| IMPLEMENTED_NOT_VERIFIED (2) | 22 README/diagrams match code (manual review); 25 limits stated (this report) |
 
-| # | Criterion | Status | Evidence |
-|---|---|---|---|
-| 1 | No verified, unhandled P0 | Verified | All 11 P0 findings in AUDIT.md are fixed and tested; each has a regression test (e.g. `forgedOrTamperedCallbacksChangeNothing`, `otpFailuresArePersistedAndTriggerCooldown`, `devSeedIsNotActiveOutsideDevProfile`, `clickChargesTheAuctionPriceExactlyOnce`) |
-| 2 | No negative room quantity | Tested | Request validation (`rooms` 1–100) + DB `CHECK (0 <= reserved_rooms <= total_rooms)`; `invalidRequestsAreRejectedWithoutTouchingInventory` |
-| 3 | No overselling under concurrency | Verified | `ConcurrencyTest` scenario A; k6: 200 attempts / 50 VUs for 10 rooms → exactly 10 bookings, `reserved_rooms = 10` (BENCHMARK.md §2) |
-| 4 | No partial reservation | Tested | One conditional UPDATE, `updated == nights` or rollback; `partialAvailabilityReservesNothing` |
-| 5 | Expired booking releases inventory exactly once | Tested | `expiredHoldReleasesRoomsAndLatePaymentNeedsRefund` (second expiry is a no-op), `ConcurrencyTest` scenarios C and D |
-| 6 | Payment callback authenticated and idempotent | Tested + Verified | HMAC verification, amount checks, `forgedOrTamperedCallbacksChangeNothing`, `signedCallbackWithWrongAmountIsRejected`, scenario B; smoke test: second callback → `DUPLICATE` |
-| 7 | Notification failure never loses a paid booking | Verified | Outbox in the same transaction; failure injection F1 (RabbitMQ down) and F2 (Notification down): payment commits, messages delivered after recovery |
-| 8 | Wallet never negative | Tested | DB `CHECK (balance >= 0)` + conditional UPDATE; `concurrentClicksNeverOverdrawTheWallet` |
-| 9 | No double deduction | Tested + Verified | Single-use impression (`clicked_at IS NULL`) + unique ledger reference; `clickChargesTheAuctionPriceExactlyOnce`; smoke test |
-| 10 | Ledger reconcilable | Tested | Every balance change has one `wallet_ledger` row (`FUND`, `CLICK_CHARGE`) with a unique reference; concurrent-click test checks the ledger count and sum against the balance |
-| 11 | No duplicate payout | Tested | `payout_lines.booking_id` primary key, DB lock on the job, `INSERT … WHERE NOT EXISTS`; `payoutUsesBookingSnapshotAndPaysEachBookingOnce` |
-| 12 | Clear DB ownership | Implemented | ADR-0001; table ownership in ARCHITECTURE.md §2.1 and docs/diagrams.md §7 |
-| 13 | No cross-service DB access | Verified | No cross-schema queries in code; in compose each service's MySQL user has privileges only on its own schema (`infra/mysql/init`), so a cross read would fail |
-| 14 | Flyway works | Verified | Every integration test and every fresh compose start migrates an empty schema; Hibernate `ddl-auto=validate` in Auth/Booking |
-| 15 | Gateway works | Tested + Verified | `GatewayIntegrationTest` (5); smoke test runs entirely through :8000; 429 observed after the login burst |
-| 16 | RabbitMQ retry and DLQ work | Tested + Verified | Java: `poisonMessageGoesToDeadLetterQueue`; Node: retry-to-success, permanent failure → DLQ, poison → DLQ (Testcontainers); DLQ replay runbook exercised on the stack |
-| 17 | Outbox + consumer idempotency tested | Tested | `readModelsAreIdempotentAndOrderTolerant`, `userRegisteredEventBuildsReviewerProfileIdempotently`, Node duplicate across two instances → one send |
-| 18 | AuthN/AuthZ on every service | Tested | JWKS resource servers in Booking/Renter, service-token auth in Notification, edge check in the gateway; ownership tests (`ownerCreatesFundedCampaignAndOthersCannotTouchIt`, `customerSeesOnlyOwnBookings`, `ownerSyncsInventoryAndOthersCannot`, `logoutRequiresAuthentication…`) |
-| 19 | Compose starts the system | Verified | Fresh `up --wait` locally and in CI; healthchecks on every service |
-| 20 | Valid CI | Verified | GitHub Actions run on the backup branch passed all jobs |
-| 21 | Metrics and traces observable | Partial | Prometheus scrapes all Java services, the gateway and RabbitMQ; 6 alert rules; Grafana dashboard; Jaeger shows gateway → service traces. Gaps: Notification exposes no metrics; alerts are not routed anywhere |
-| 22 | README/diagrams match code | Verified (manual) | M9: names copied from code, migrations and topology files; demo commands run against the stack; ARCHITECTURE §2 rewritten |
-| 23 | Real test and benchmark results | Verified | Numbers in this report, PROGRESS.md and BENCHMARK.md come from actual runs; nothing estimated is presented as measured |
-| 24 | No business feature lost | Implemented (reviewed) | All original features are present. Deliberate behaviour changes are recorded in PROGRESS.md "Decisions": e.g. `customerEmail` ignored in favour of the account e-mail, partner sync moved to Booking, Google login behind an optional profile, payouts paid only through an admin-confirmed transfer |
-| 25 | Production-readiness limits stated | Done | Section 5 below; docs/runbooks/deployment.md |
+Owner requests of 2026-12-19:
 
-## 3. What changed, in one paragraph per area
+| Request | Status | Evidence |
+|---|---|---|
+| Daily budget reset | VERIFIED | `DailyBudgetTest` (3), resilience R5 |
+| Refund policy | VERIFIED | `RefundIntegrationTest` (6), `RefundPolicyUnitTest` (5) |
+| Advanced tests | VERIFIED | `AdvancedConcurrencyTest` (4), resilience R1–R5 |
+| 10k benchmark | VERIFIED | BENCHMARK.md §3 |
+| Code review | VERIFIED | ARC-12…20 fixed with regression tests |
+| Architecture verification | PARTIAL | async tracing missing |
+| Matrix, parity, reports | delivered | documents |
 
-**Security.** The original code had these holes:
+## 3. What changed
 
-- anyone could mark any booking paid
-- Renter and Notification were unauthenticated
+**Security.** These original holes are closed:
+
+- clients could mark any booking paid
+- Renter and Notification had no authentication
 - clients chose their own ad click price
-- the OTP and password failure counters were rolled back on every failure
-- a dev seed reset demo passwords in every profile
+- OTP and password failure counters rolled back
+- the dev seed reset passwords in every profile
 - tokens and KYC numbers were logged
 
-These are all fixed:
+The fixes are RS256/JWKS everywhere with audience-separated service tokens, signed callbacks, server-side auction
+prices, persisted lockouts, encrypted KYC, and redacted logs (ADR-0010).
 
-- RS256/JWKS everywhere, with audience-separated service tokens (ADR-0010)
-- signed payment callbacks
-- the auction prices clicks on the server
-- persisted lockouts
-- the dev seed is restricted to the dev profile
-- KYC is encrypted, and logs are redacted (12 invariants in CLAUDE.md)
+**Correctness.** Inventory, booking state, payments, refunds, the wallet and payouts use conditional updates and database
+constraints instead of read-then-write logic. The master task's concurrency scenarios A–E are automated, plus 1,000
+requests competing for 10 rooms and 100 duplicate callbacks.
 
-**Correctness.** Inventory, booking state, payments and the wallet now rely on conditional updates and database
-constraints rather than read-then-write logic. Concurrency scenarios A–E are automated.
+**Business rules decided by the owner (M11).**
 
-**Architecture.** The services moved from one shared database with conflicting schemas to a database per service
-with Flyway. Synchronous HTTP inside transactions was replaced by an outbox, RabbitMQ with DLQs, and idempotent
-consumers. A gateway is now the only public entry point.
+- Campaign daily budgets reset per business day in Asia/Ho_Chi_Minh, with no rollover (ADR-0012).
+- A configurable demo refund policy, with a `refunds` audit table (ADR-0011).
 
-**Operations.** The project now has:
+**Architecture.**
 
-- non-root images
-- a compose stack with healthchecks and a pre-declared topology
-- Prometheus/Grafana/OTel/Jaeger
-- runbooks for each alert
-- CI that tests the whole stack
+- One shared database with conflicting schemas became a database per service, migrated with Flyway.
+- HTTP calls inside transactions became outbox → RabbitMQ (with DLQs) → idempotent consumers.
+- A gateway with Resilience4j circuit breakers is the only public entry point.
 
-**Performance.** A search query that scanned the whole inventory table was rewritten: about 50× the throughput on
-the same machine, with identical results (BENCHMARK.md).
+**Operations.**
+
+- Non-root images with memory limits and a compose stack with healthchecks.
+- Prometheus, Grafana, OTel and Jaeger, with runbooks for every alert, backups and the legacy-migration plan.
+- CI that tests the whole stack, including crashes and the telemetry.
+
+**Performance.** Measured on the same machine, 10k-hotel dataset (BENCHMARK.md):
+
+- search went from 1.6 to 82.5 req/s at 1k hotels (M8) and from 8.0 to 17.8 req/s at 10k room types per city (M13)
+- the auction went from 63.9 to 236.3 req/s
+- booking holds run at 527.5 req/s, with 0 errors in every run
 
 ## 4. Defects found by running things (not by reading)
 
 | Found by | Defect | Fixed in |
 |---|---|---|
-| Running the compose stack | Notification's RabbitMQ consumer was disabled by default, so notification requests piled up | M7 |
-| Building images | stale `target/classes` resources (an old `application.properties`) leaked into a jar | M7 (always `mvn clean package`) |
-| RabbitMQ boot-time definitions | importing a definitions file at boot drops the default user | M7 (`rabbitmq-init` HTTP import) |
-| Benchmark with a realistic dataset | search took 3–14 s (full inventory scan per request) | M8 |
-| Writing the event catalogue | `payment.refund_required` reached nobody: refunds owed were invisible | M9 (`REFUND_REQUIRED` ops alert) |
+| Running the compose stack | Notification's consumer was disabled by default, so requests piled up | M7 |
+| Building images | stale `target/classes` resources leaked into a jar | M7 |
+| RabbitMQ boot definitions | importing definitions at boot drops the default user | M7 |
+| Benchmark | search scanned the whole inventory table (3–14 s per request) | M8 |
+| Event catalogue | `payment.refund_required` reached nobody | M9 |
+| SIGKILL restart test | the gateway cached the old container IP for 10 min (ARC-12) | M12 |
+| 10k benchmark | auction did a full scan per request (no usable index, ARC-15); MySQL buffer pool too small | M13 |
+| Review + test | the outbox gave up on events after about 1 h of broker outage (ARC-17) | M14 |
+| 10k benchmark | JVMs without a memory limit (ARC-18) | M14 |
+| CI failure-injection run | during a broker outage, relay gap locks blocked every booking and payment (ARC-20) | M15 |
 
-## 5. Not production-ready: what is missing
+## 5. Not verified, partial or blocked (from ACCEPTANCE_MATRIX §4)
 
-1. **Payments are mocked.** There is no MoMo/VNPay sandbox integration, no refund API and no daily reconciliation against provider reports. Refunds are a manual ops task triggered by an alert.
-2. **Money movement is manual.** Payout transfers are recorded by an admin, or simulated in dev. Bank verification for KYC is mocked or manual.
+- **BLOCKED** (needs something outside the repo):
+  - real MoMo/VNPay integration and payment reconciliation
+  - refund execution through a provider API
+  - Google login (no client id/secret)
+- **MISSING**:
+  - automated migration of data from the original shared schema (plan only: `docs/runbooks/legacy-data-migration.md`)
+  - trace propagation across RabbitMQ and in the Node service
+- **PARTIAL**:
+  - Maven dependency scanning (only npm is audited in CI)
+  - deadlock handling relies on lock ordering plus client retry, with no server retry
+  - click-fraud protection is limited to single-use impressions and rate limits
+  - payout reconciliation against bank statements
+  - benchmark has no pool-usage numbers
+  - gateway end-to-end covers the main flow, while OTP, refresh, review and payout are tested per service
+  - no Java static analyser
+  - no Redis metrics
+  - no Alertmanager routing
+
+## 6. Not production-ready: what is missing
+
+1. **Payments are mocked.** There is no provider sandbox, no refund API and no reconciliation against provider reports. Refunds are computed and audited; paying them is a manual ops task triggered by an alert.
+2. **Money movement is manual.** Payout transfers are recorded by an admin, or simulated in dev. KYC bank verification is mocked or decided by an admin.
 3. **Keys and secrets.**
-   - There is no JWT key rotation procedure, and no re-encryption job to rotate the KYC key.
+   - There is no JWT key rotation or KYC re-encryption procedure.
    - Secrets come from `.env`, not from a secret manager.
 4. **Single-node infrastructure.**
-   - One MySQL instance (three schemas) with no backups or point-in-time recovery.
-   - Single RabbitMQ and Redis nodes, one shared RabbitMQ user.
-   - No TLS anywhere inside or in front of the stack.
+   - One MySQL (three schemas) with logical backups only. The procedure was exercised once; there is no PITR, and RPO/RTO are not defined.
+   - Single RabbitMQ and Redis nodes, with one shared RabbitMQ user.
+   - No TLS.
 5. **Observability gaps.**
-   - No metrics from Notification.
-   - Alertmanager routing and paging are missing.
+   - Asynchronous hops are not traced.
+   - Alerts are not routed anywhere.
    - There is no log aggregation.
-6. **Events without consumers.** `booking.created`, `booking.expired`, `booking.payment_failed` and `payment.refund_required` are published but have no queue, so RabbitMQ drops them as unroutable (the relay logs a warning).
-7. **Not measured.**
-   - Payment-callback throughput, auction latency and gateway overhead.
-   - Datasets beyond 1k hotels / 100k bookings.
-   - Behaviour with multiple instances of each service. The design allows it (DB locks for jobs, Redis rate limits, idempotent consumers), but it was not run.
-8. **Open business questions** (PROGRESS.md): does an ad campaign's `dailyBudget` reset every day, and what is the refund policy for cancelling a confirmed booking (the mock flow assumes a full refund)?
-9. **Remaining code-quality items.**
-   - Branch coverage is about 60 % in Auth and Booking.
-   - `platform-common` has no direct tests.
+6. **Events without consumers.** `booking.created`, `booking.expired`, `booking.payment_failed` and `payment.refund_required` are published for future consumers and dropped as unroutable today.
+7. **Scale limits measured, not solved.**
+   - Search cost grows with the size of the city (17.8 req/s at 10k room types in one city).
+   - Payment-callback throughput was not load-tested.
+   - Multiple instances were run only for Renter (2 instances, resilience R5).
+8. **Code quality.**
+   - Branch coverage is 58–64 % in Auth and Booking.
    - The 18 moderate vulnerabilities in dev-only npm tooling remain.
 
-## 6. Where to look
+## 7. Where to look
 
-- README.md: quick start and demo
-- docs/diagrams.md and ARCHITECTURE.md: design
-- docs/adr/: decisions and trade-offs
-- AUDIT.md: every finding with its status
-- PROGRESS.md: milestone history and decisions
-- BENCHMARK.md: measurements
-- docs/runbooks/: operations
-- docs/INTERVIEW_GUIDE.md: presenting the project
+| Document | Contents |
+|---|---|
+| README.md | quick start and demo |
+| ACCEPTANCE_MATRIX.md | every requirement with evidence |
+| FEATURE_PARITY.md | comparison with the original |
+| docs/diagrams.md, ARCHITECTURE.md | design, including ERDs and sequences |
+| docs/adr/ | 16 decisions with trade-offs |
+| AUDIT.md | every finding with its status |
+| PROGRESS.md | milestone history and decisions |
+| BENCHMARK.md | measurements |
+| docs/runbooks/ | operations, backup/restore, legacy migration |
+| docs/INTERVIEW_GUIDE.md | presenting the project |
+| docs/PR_DESCRIPTION.md | ready-to-use pull request text (no PR has been opened) |

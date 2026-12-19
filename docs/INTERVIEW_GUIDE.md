@@ -144,12 +144,47 @@ Spring Cloud Gateway was chosen over nginx because JWKS validation and Redis tok
 already runs Spring. The cost is one more JVM (ADR-0008).
 
 ### How do you know it works end to end?
-- `mvn verify`: 77 Java tests with Testcontainers (real MySQL, Redis, RabbitMQ)
-- 36 Node tests
+- `mvn verify`: 102 Java tests with Testcontainers (real MySQL, Redis, RabbitMQ), including a 1,000-requests-for-10-rooms race
+- 37 Node tests
 - `scripts/smoke-test.sh`: 18 checks through the gateway
 - `scripts/failure-injection.sh`: 16 checks with RabbitMQ, Notification, Renter and Redis each stopped in turn
+- `scripts/resilience-test.sh`: 23 checks (MySQL restart, SIGKILL of Booking/Renter, duplicate and poison events, two Renter instances)
+- `scripts/observability-check.sh`: 12 checks (Prometheus targets/metrics, Grafana dashboard, a gateway → booking trace in Jaeger)
 
-CI runs all of it, including building the images and starting the full stack.
+CI runs all of it, including building the images and starting the full stack. ACCEPTANCE_MATRIX.md maps every
+requirement to the test that proves it, and says plainly which ones are only partial or blocked.
+
+### Tell me about a bug the tests found that code review missed
+Two good ones, both found by running the system rather than reading it:
+
+* **A broker outage blocked bookings (AUDIT ARC-20).** CI's failure-injection run failed once: with RabbitMQ stopped, the
+  mock payment got a 503 after 15 s. The outbox relay claims rows with `SELECT … FOR UPDATE SKIP LOCKED` and kept that
+  transaction open while `send()` waited for the dead broker. At MySQL's default REPEATABLE READ, the locking read also
+  takes *gap* locks, and every new outbox row (`PENDING`, `published_at NULL`) lands in that gap, so every business
+  transaction that writes an event waited on the relay. It had passed earlier only by timing. Fix: the relay runs at READ
+  COMMITTED (record locks only), stops a batch at the first broker failure, and the AMQP connect timeout is 5 s.
+  `OutboxRelayLockingTest` reproduces it on a real MySQL and fails on the old code.
+* **Stale DNS in the gateway (ARC-12).** After a container restart, the gateway kept connecting to the old IP for up to
+  10 minutes, because Reactor Netty caches DNS answers for the record TTL. The SIGKILL test found it; the resolver
+  cache is now capped at 5 s.
+
+Lesson: invariants that depend on locking and timing need real infrastructure in the tests, and flaky CI is a signal,
+not noise.
+
+### How does the daily budget reset without a reset job?
+There is no counter to reset. Spend is stored per `(campaign, business day)` in `campaign_daily_spend`, where the day
+is computed in the configured zone (default Asia/Ho_Chi_Minh). A new day simply means a new row, so nothing rolls over,
+and a restart or a second instance sees the same row. A click locks the wallet row first, then upserts the day row
+with a conditional `spent + price <= daily_budget`, then debits the wallet. Locking the wallet first avoids the
+deadlock that `INSERT IGNORE` followed by `UPDATE` produces between two transactions on a fresh day row. Tests use a
+mutable clock to cross midnight (ADR-0012).
+
+### How do refunds work?
+The policy is configuration, in one place (`booking.refund-policy`): the shipped demo values are 100 % at ≥48 h before
+check-in, 50 % at 24–48 h, 0 % later, and 100 % when a payment arrives for a booking that already expired. The decision
+is written to a `refunds` table. There is one row per payment (unique), and CHECK constraints enforce refund ≤ paid and
+refund + retained = paid. The booking leaves the payout pipeline. Paying the money back is a manual ops step, because
+no provider refund API is in scope (ADR-0011).
 
 ## 4. Trade-offs to own (don't wait to be asked)
 
@@ -160,17 +195,18 @@ CI runs all of it, including building the images and starting the full stack.
   who must act are told through notification events.
 * **One MySQL instance** with three schemas and three users in compose: logical isolation, not physical.
 * **Search** still returns and ranks every room type of a city in memory before paging, and uses `LIKE '%city%'` to
-  stay compatible with the original API. Fine at 1k hotels; a city id and pre-aggregated popularity would come next.
+  stay compatible with the original API. Measured: 129 req/s at 1k hotels, 17.8 req/s with 10k room types in one city
+  (BENCHMARK.md). A city id and a pre-aggregated availability read model would come next.
 * **The JWT key is generated at startup in dev**, so tokens die on restart. Prod needs a fixed key pair and a rotation
   procedure.
 
 ## 5. What I would do next (in order)
 
-1. A refund workflow (provider refund API, states, reconciliation) consuming `payment.refund_required`.
-2. Real payment provider sandbox integration and a daily reconciliation job against provider reports.
-3. Prometheus metrics in the Node service; Alertmanager routing.
+1. Refund execution through a provider refund API, plus reconciliation against provider reports.
+2. Real payment provider sandbox integration.
+3. Trace propagation across RabbitMQ and an OpenTelemetry SDK in the Node service (ARC-19); Alertmanager routing.
 4. Key rotation for JWT and the KYC encryption key (re-encryption job).
-5. Load tests for payment callbacks and the auction; larger datasets.
+5. An availability read model for search in large cities; a Maven dependency scanner in CI.
 
 ## 6. Honest limits
 
@@ -179,6 +215,7 @@ It is not production-ready, and you should say so plainly:
 - payments are mocked
 - payout transfers are manual or simulated
 - bank verification is mocked
+- Google login is untested (no client credentials)
 - it has never run in a real environment
 - see FINAL_REPORT.md for the full list
 

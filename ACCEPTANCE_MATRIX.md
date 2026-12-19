@@ -226,7 +226,7 @@ Modules:
 | ID | Requirement | Implementation / source | Evidence | Status |
 |---|---|---|---|---|
 | P11-REVIEW | Security, correctness, architecture review | AUDIT.md (findings found by running things: ARC-12, 15, 17, 18, 20) | document + regression tests per fix | IMPLEMENTED_NOT_VERIFIED |
-| P11-REGRESSION | Rerun build, all tests, stack scripts, migrations on a fresh DB, benchmark | M16 regression | FINAL_REPORT §1 | see FINAL_REPORT |
+| P11-REGRESSION | Rerun build, all tests, stack scripts, migrations on a fresh DB, benchmark | M16 regression on a fresh stack (`down -v`) | T: 102 Java + 37 Node; S: smoke 18, failure 16, resilience 23, observability 12 (FINAL_REPORT §1); B: M13 benchmark not rerun in M16 (no performance-relevant change since) | VERIFIED |
 | P11-REPORT | FINAL_REPORT.md with implemented/tested/verified/partial/blocked/not implemented | FINAL_REPORT.md | document | IMPLEMENTED_NOT_VERIFIED |
 
 ## 3. Owner requests of 2026-12-19

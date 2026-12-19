@@ -17,6 +17,7 @@ Last updated: 2026-12-19. Branch `refactor/production-grade` (backup push target
 | M8 Tests & benchmark | done | M8 commit | failure injection (16 checks), k6 search + contention, search query fix (~50× throughput), coverage |
 | M9 Docs | done | M9 commit | README, docs/diagrams.md, ARCHITECTURE §2 rewritten to match code, INTERVIEW_GUIDE, refund alert gap fixed |
 | M10 Final review | done | M10 commit | full regression green; FINAL_REPORT.md with the 25 criteria and production gaps |
+| M16 Final regression + delivery | done | M16 commit | fresh stack: smoke 18, failure 16, resilience 23, observability 12; Java 102 + Node 37 tests; FINAL_REPORT, README, ARCHITECTURE, INTERVIEW_GUIDE updated; PR text in docs/PR_DESCRIPTION.md (no PR opened) |
 | M15 Acceptance matrix + feature parity | done | M15 commit | ACCEPTANCE_MATRIX.md, FEATURE_PARITY.md, ERDs + 5 sequence diagrams, backup/restore + legacy-migration runbooks, ADR-0014–0016, OpenAPI tests, observability check (12) in CI; ARC-20 fixed (broker outage blocked bookings) |
 | M14 Architecture verification + review | done | M14 commit | gateway circuit breakers (Resilience4j, ADR-0013), Notification metrics, ESLint/gitleaks/shellcheck/promtool in CI, outbox never abandons events, JVM memory limits |
 | M13 Large benchmark | done | M13 commit | 10k hotels / 100k room types / 6M inventory / 1M bookings; auction 64 → 236 req/s (functional index), search 8 → 17.8 req/s (buffer pool + query), booking holds 528 req/s |
@@ -94,6 +95,36 @@ Last updated: 2026-12-19. Branch `refactor/production-grade` (backup push target
   verified stay + duplicate-text penalty, `auth.user.registered` consumer idempotency, poison message → DLQ,
   VNPay/MoMo HMAC against vectors computed independently in Python, prod guard, pricing rules, dev profile boot + seed.
 * Not tested: real VNPay/MoMo endpoints (no merchant credentials).
+
+## M16 — what was done
+
+* Regression on a fresh stack (`down -v`, all images rebuilt, observability profile, `TRACING_EXPORT_ENABLED=true`):
+  * smoke 18/18
+  * failure injection 16/16
+  * resilience 23/23
+  * observability 12/12
+* Test suites: `mvn -B clean verify` 102 tests green (on the M15 code; M16 changed no Java). `npm test` 37, lint 0
+  problems, `npm audit --omit=dev` 0.
+* Coverage, line / branch:
+
+  | Module | Line | Branch |
+  |---|---|---|
+  | Auth | 80.3 % | 58.7 % |
+  | Booking | 85.1 % | 63.7 % |
+  | Renter | 89.4 % | 70.4 % |
+  | Gateway | 96.5 % | 62.5 % |
+  | platform-common (own tests) | 21.9 % | 16.7 % |
+  | Notification | 93.2 % | 78.5 % |
+
+* `observability-check.sh` failed once right after the resilience run: the renter target was still "down" until its
+  next scrape. The check now waits up to 90 s for all targets.
+* ADR-0015 corrected: the functional `LOWER(location)` index serves Renter's auction, not search. Search still filters
+  with `LIKE '%city%'`.
+* Documentation updated for the final state: FINAL_REPORT.md, README.md, ARCHITECTURE.md (refunds, daily budget,
+  circuit breakers, outbox isolation, tracing gap) and INTERVIEW_GUIDE.md (bugs found by running, daily budget,
+  refunds, next steps). `docs/PR_DESCRIPTION.md` holds the PR text. No PR has been opened.
+* The acceptance criteria that can be met here are met or documented. The remaining items are BLOCKED or MISSING for
+  stated reasons (ACCEPTANCE_MATRIX §4). Per the owner's instruction, no further refactoring was done.
 
 ## M15 — what was done
 
@@ -405,11 +436,16 @@ Owner answered the two open questions on 2026-12-19.
 
 ## Known blockers
 
-* None yet. (Real MoMo/VNPay integration is out of scope without credentials and a contract.)
+* Payment provider sandbox credentials and contract (MoMo/VNPay): real integration, refund API, reconciliation.
+* A Google OAuth client id/secret: Google login cannot be tested without one.
+  Both are listed as BLOCKED in ACCEPTANCE_MATRIX.md.
 
 ## Next step
 
-The planned roadmap is complete. Candidate follow-ups, in order (FINAL_REPORT §5): refund workflow consuming
-`payment.refund_required`, payment provider sandbox + reconciliation, Notification metrics + Alertmanager, JWT/KYC key
-rotation, further benchmarks (callbacks, auction, multi-instance). M12–M16 (final acceptance requested 2026-12-19): advanced
-tests, larger benchmark, architecture verification incl. Resilience4j, ACCEPTANCE_MATRIX.md, FEATURE_PARITY.md.
+Roadmap M0–M16 complete. Remaining work needs outside input or is a deliberate follow-up (ACCEPTANCE_MATRIX §4,
+FINAL_REPORT §6):
+
+1. Payment provider sandbox credentials → real integration, refund API, reconciliation.
+2. Google OAuth client → test Google login.
+3. Trace propagation through RabbitMQ and an OTel SDK in Notification (ARC-19).
+4. Key rotation (JWT, KYC), Alertmanager routing, a Maven dependency scanner.
