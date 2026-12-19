@@ -20,7 +20,7 @@ matrix's: VERIFIED, IMPLEMENTED_NOT_VERIFIED, PARTIAL, BLOCKED, MISSING.
 | End to end through the gateway | `scripts/smoke-test.sh` | 18/18 |
 | Dependency outages | `scripts/failure-injection.sh` | 16/16 |
 | Crashes, restarts, duplicates, poison events, 2 instances | `scripts/resilience-test.sh` | 23/23 |
-| Telemetry actually collected | `scripts/observability-check.sh` | 12/12 after one fix: right after the resilience run, one scrape target was still marked down; the check now waits for the next scrape |
+| Telemetry actually collected | `scripts/observability-check.sh` | 13/13 after two check fixes (no product change): the check now waits for the next scrape after a container restart, and it drives one booking + payment first, because circuit-breaker and Notification series only exist after traffic |
 | GitHub Actions | `.github/workflows/ci.yml`, 4 jobs | M11–M13 green. M14 failed in failure injection, which exposed ARC-20 (fixed in M15). M15: everything passed except the new observability step (timing, fixed in M16). Section 1.1 |
 
 ### 1.1 CI runs on the backup branch
@@ -30,7 +30,8 @@ matrix's: VERIFIED, IMPLEMENTED_NOT_VERIFIED, PARTIAL, BLOCKED, MISSING.
 | 978d04c (M13) | pass | pass | — | pass |
 | 15426b5 (M14) | pass | pass | pass | **fail**: F1, a 503 on payment while RabbitMQ was down. Root cause ARC-20 |
 | 4bc3ec1 (M15) | pass | pass | pass | smoke, failure injection (ARC-20 fixed) and resilience pass; the new observability step failed because the just-recreated gateway was still marked down before its next scrape, the same timing seen locally and fixed in M16 |
-| M16 | | | | result recorded after the push (PROGRESS.md M16) |
+| a87cc28 (M16) | pass | pass | pass | smoke, failure injection and resilience pass; observability failed: no `resilience4j_circuitbreaker_state` series on a gateway with no traffic yet. The check now creates traffic first. Reproduced and passing locally on a freshly restarted stack |
+| M16 follow-up | | | | result reported in the thread |
 
 ### 1.2 Coverage (JaCoCo line / branch, Jest)
 

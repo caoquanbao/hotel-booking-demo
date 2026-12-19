@@ -21,7 +21,7 @@ Evidence types:
   - `smoke-test.sh` (18 checks)
   - `failure-injection.sh` (F1–F4, 16 checks)
   - `resilience-test.sh` (R1–R5, 23 checks)
-  - `observability-check.sh` (O1–O4, 12 checks)
+  - `observability-check.sh` (O1–O4, 13 checks)
 - **B**: a k6 run recorded in BENCHMARK.md, with raw output in `bench/results/`.
 
 Modules:
@@ -226,7 +226,7 @@ Modules:
 | ID | Requirement | Implementation / source | Evidence | Status |
 |---|---|---|---|---|
 | P11-REVIEW | Security, correctness, architecture review | AUDIT.md (findings found by running things: ARC-12, 15, 17, 18, 20) | document + regression tests per fix | IMPLEMENTED_NOT_VERIFIED |
-| P11-REGRESSION | Rerun build, all tests, stack scripts, migrations on a fresh DB, benchmark | M16 regression on a fresh stack (`down -v`) | T: 102 Java + 37 Node; S: smoke 18, failure 16, resilience 23, observability 12 (FINAL_REPORT §1); B: M13 benchmark not rerun in M16 (no performance-relevant change since) | VERIFIED |
+| P11-REGRESSION | Rerun build, all tests, stack scripts, migrations on a fresh DB, benchmark | M16 regression on a fresh stack (`down -v`) | T: 102 Java + 37 Node; S: smoke 18, failure 16, resilience 23, observability 13 (FINAL_REPORT §1); B: M13 benchmark not rerun in M16 (no performance-relevant change since) | VERIFIED |
 | P11-REPORT | FINAL_REPORT.md with implemented/tested/verified/partial/blocked/not implemented | FINAL_REPORT.md | document | IMPLEMENTED_NOT_VERIFIED |
 
 ## 3. Owner requests of 2026-12-19

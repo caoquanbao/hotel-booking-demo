@@ -121,7 +121,7 @@ OpenAPI for each service is at `/v3/api-docs` on the service; it is not routed t
 | Full-stack smoke through the gateway | `scripts/smoke-test.sh` | 18/18 |
 | Failure injection (RabbitMQ, Notification, Renter, Redis down) | `scripts/failure-injection.sh` | 16/16, nothing lost or dead-lettered |
 | Resilience (MySQL restart, SIGKILL, duplicate/poison events, 2 Renter instances) | `scripts/resilience-test.sh` | 23/23 |
-| Observability (Prometheus targets/metrics, Grafana dashboard, gateway → service trace in Jaeger) | `scripts/observability-check.sh` | 12/12 |
+| Observability (Prometheus targets/metrics, Grafana dashboard, gateway → service trace in Jaeger) | `scripts/observability-check.sh` | 13/13 |
 | Line coverage | JaCoCo / jest | Auth 80 %, Booking 85 %, Renter 89 %, Gateway 97 %, Notification 93 % |
 | Load, 10k hotels / 100k room types / 1M bookings | k6, [BENCHMARK.md](BENCHMARK.md) | booking hold 527 req/s, auction 236 req/s, search 17.8 req/s (city with 10k room types), 0 errors |
 | Contention: 200 attempts for 10 free rooms | k6 | exactly 10 bookings, inventory 10/10 |

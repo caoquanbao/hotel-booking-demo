@@ -2,8 +2,8 @@
 
 Proposed title: **Production-grade refactor: database per service, outbox messaging, gateway, correctness and security fixes**
 
-Base `main` ← head `refactor/production-grade` (also pushed as `claude/project-thread-joovo2`). 17 commits, one per
-milestone (M0–M16). This is too large to review line by line. Review it milestone by milestone, using the commit
+Base `main` ← head `refactor/production-grade` (also pushed as `claude/project-thread-joovo2`). 18 commits: one per
+milestone (M0–M16), plus one M16 follow-up for a CI-only check fix. This is too large to review line by line. Review it milestone by milestone, using the commit
 messages and PROGRESS.md.
 
 ---
@@ -60,7 +60,7 @@ changes:
 | `scripts/smoke-test.sh` | 18/18 |
 | `scripts/failure-injection.sh` | 16/16 |
 | `scripts/resilience-test.sh` | 23/23 |
-| `scripts/observability-check.sh` | 12/12 |
+| `scripts/observability-check.sh` | 13/13 |
 | k6 on 10k hotels / 100k room types / 1M bookings | BENCHMARK.md §3 (0 errors; auction 63.9 → 236.3 req/s, search 8.0 → 17.8 req/s) |
 
 ACCEPTANCE_MATRIX.md lists every requirement with its evidence. It also lists what is PARTIAL, BLOCKED or MISSING.

@@ -2,7 +2,7 @@
 # Observability check against a running stack started with `--profile observability` and TRACING_EXPORT_ENABLED=true
 # in .env. Proves that the telemetry is actually produced and collected, not only configured:
 #   O1 Prometheus scrapes every target and has the alert rules loaded
-#   O2 business / platform metrics exist: outbox, circuit breakers, Notification, HTTP, RabbitMQ, Hikari
+#   O2 after one booking + payment, business / platform metrics exist: outbox, circuit breakers, Notification, HTTP, RabbitMQ, Hikari
 #   O3 Grafana is healthy and the provisioned dashboard exists
 #   O4 a request through the gateway produces one trace that spans the gateway and the booking service (Jaeger)
 # Requires: curl, jq, docker compose, a .env next to docker-compose.yml.
@@ -32,9 +32,16 @@ rules=$(curl -sf "$PROM/api/v1/rules" | jq '[.data.groups[].rules[]] | length')
 ok "$rules alert rules loaded"
 
 echo "O2 metrics"
+# Some series only exist after traffic (circuit breakers are created on the first routed call, labelled counters on
+# the first increment) and containers may have just been recreated, so drive one booking + payment first.
+USER_TOKEN=$(login normal@test.com | tail -1)
+book_and_pay "$USER_TOKEN" "$(day 85)" "$(day 86)"
+[[ $OUTCOME == CONFIRMED ]] || fail "booking paid through the gateway (outcome $OUTCOME)"
+ok "booking $BOOKING_ID paid through the gateway (traffic for the metrics)"
+collected() { [[ $(prom "count($1)") != 0 ]]; }
 for metric in outbox_published_total resilience4j_circuitbreaker_state notification_messages_total \
               http_server_requests_seconds_count rabbitmq_queue_messages hikaricp_connections_active; do
-  [[ $(prom "count($metric)") != 0 ]] || fail "metric $metric is collected"
+  wait_until 90 "metric $metric is collected" collected "$metric"
   ok "metric $metric is collected"
 done
 

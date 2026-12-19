@@ -149,7 +149,7 @@ already runs Spring. The cost is one more JVM (ADR-0008).
 - `scripts/smoke-test.sh`: 18 checks through the gateway
 - `scripts/failure-injection.sh`: 16 checks with RabbitMQ, Notification, Renter and Redis each stopped in turn
 - `scripts/resilience-test.sh`: 23 checks (MySQL restart, SIGKILL of Booking/Renter, duplicate and poison events, two Renter instances)
-- `scripts/observability-check.sh`: 12 checks (Prometheus targets/metrics, Grafana dashboard, a gateway → booking trace in Jaeger)
+- `scripts/observability-check.sh`: 13 checks (a booking for traffic, Prometheus targets/metrics, Grafana dashboard, a gateway → booking trace in Jaeger)
 
 CI runs all of it, including building the images and starting the full stack. ACCEPTANCE_MATRIX.md maps every
 requirement to the test that proves it, and says plainly which ones are only partial or blocked.

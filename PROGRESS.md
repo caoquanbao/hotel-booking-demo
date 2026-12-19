@@ -17,7 +17,7 @@ Last updated: 2026-12-19. Branch `refactor/production-grade` (backup push target
 | M8 Tests & benchmark | done | M8 commit | failure injection (16 checks), k6 search + contention, search query fix (~50× throughput), coverage |
 | M9 Docs | done | M9 commit | README, docs/diagrams.md, ARCHITECTURE §2 rewritten to match code, INTERVIEW_GUIDE, refund alert gap fixed |
 | M10 Final review | done | M10 commit | full regression green; FINAL_REPORT.md with the 25 criteria and production gaps |
-| M16 Final regression + delivery | done | M16 commit | fresh stack: smoke 18, failure 16, resilience 23, observability 12; Java 102 + Node 37 tests; FINAL_REPORT, README, ARCHITECTURE, INTERVIEW_GUIDE updated; PR text in docs/PR_DESCRIPTION.md (no PR opened) |
+| M16 Final regression + delivery | done | M16 commit | fresh stack: smoke 18, failure 16, resilience 23, observability 13; Java 102 + Node 37 tests; FINAL_REPORT, README, ARCHITECTURE, INTERVIEW_GUIDE updated; PR text in docs/PR_DESCRIPTION.md (no PR opened) |
 | M15 Acceptance matrix + feature parity | done | M15 commit | ACCEPTANCE_MATRIX.md, FEATURE_PARITY.md, ERDs + 5 sequence diagrams, backup/restore + legacy-migration runbooks, ADR-0014–0016, OpenAPI tests, observability check (12) in CI; ARC-20 fixed (broker outage blocked bookings) |
 | M14 Architecture verification + review | done | M14 commit | gateway circuit breakers (Resilience4j, ADR-0013), Notification metrics, ESLint/gitleaks/shellcheck/promtool in CI, outbox never abandons events, JVM memory limits |
 | M13 Large benchmark | done | M13 commit | 10k hotels / 100k room types / 6M inventory / 1M bookings; auction 64 → 236 req/s (functional index), search 8 → 17.8 req/s (buffer pool + query), booking holds 528 req/s |
@@ -102,7 +102,7 @@ Last updated: 2026-12-19. Branch `refactor/production-grade` (backup push target
   * smoke 18/18
   * failure injection 16/16
   * resilience 23/23
-  * observability 12/12
+  * observability 13/13 (12 at first; M16 CI showed metrics that only exist after traffic, so the check now drives one booking + payment first)
 * Test suites: `mvn -B clean verify` 102 tests green (on the M15 code; M16 changed no Java). `npm test` 37, lint 0
   problems, `npm audit --omit=dev` 0.
 * Coverage, line / branch:
